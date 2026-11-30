@@ -36,6 +36,7 @@
     }
     lancamentos?.querySelectorAll('[data-santander-nota="' + atalho.notaId + '"]').forEach(configurar);
     if (!Number.isSafeInteger(atalho.propostaId)) return;
+    lancamentos?.querySelectorAll('[data-santander-proposta="' + atalho.propostaId + '"]').forEach(configurar);
     const menu = propostas?.querySelector('.proposal-card[data-id="' + atalho.propostaId + '"] .proposal-card-dropdown');
     if (menu && !menu.querySelector("[data-santander-atalho]")) {
       const item = document.createElement("li");
