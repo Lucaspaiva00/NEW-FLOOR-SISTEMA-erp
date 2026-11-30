@@ -43,6 +43,7 @@ test("só confirma resposta Santander vinculada à mesma referência, valor e ve
   const retorno = { bankNumber: "00123", nominalValue: 1, dueDate: esperado.vencimento,
     digitableLine: "033" + "1".repeat(44), barCode: "033" + "2".repeat(41) };
   assert.equal(dadosBoletoSantander(retorno, esperado).linhaDigitavel, retorno.digitableLine);
+  assert.equal(dadosBoletoSantander({ ...retorno, barCode: undefined, barcode: retorno.barCode }, esperado).codigoBarras, retorno.barCode);
   assert.throws(() => dadosBoletoSantander({ ...retorno, nominalValue: "1.01" }, esperado), /divergentes/);
   assert.throws(() => dadosBoletoSantander({ ...retorno, bankNumber: "124" }, esperado), /divergentes/);
   assert.throws(() => dadosBoletoSantander({ ...retorno, digitableLine: null }, esperado), /incompletos/);

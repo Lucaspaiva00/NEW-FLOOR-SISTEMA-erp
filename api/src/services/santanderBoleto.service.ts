@@ -72,7 +72,7 @@ export function payloadSantander(nota: NotaFiscal, vencimento: unknown, emissao:
 export function dadosBoletoSantander(retorno: Record<string, unknown>, esperado: { nossoNumero: string; vencimento: string; valor: string }) {
   const digitos = (valor: unknown) => typeof valor === "string" ? valor.replace(/[ .-]/g, "") : "";
   const linhaDigitavel = digitos(retorno.digitableLine);
-  const codigoBarras = digitos(retorno.barCode);
+  const codigoBarras = digitos(retorno.barCode ?? retorno.barcode);
   if (!/^033\d{44}$/.test(linhaDigitavel) || !/^033\d{41}$/.test(codigoBarras)
     || Number(retorno.bankNumber) !== Number(esperado.nossoNumero)
     || retorno.dueDate !== esperado.vencimento || Number(retorno.nominalValue) !== Number(esperado.valor)) {
