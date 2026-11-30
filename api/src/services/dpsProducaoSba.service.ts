@@ -14,7 +14,10 @@ export function montarDpsProducaoSba(nota:any,agora=new Date()){
  const serv=doc.getElementsByTagNameNS(NS,'cServ')[0];
  const nbs=doc.getElementsByTagNameNS(NS,'cNBS')[0];
  if(nbs){serv.removeChild(nbs);serv.appendChild(nbs);}
+ const indDest=doc.getElementsByTagNameNS(NS,'indDest')[0];
+ if(indDest)inf.removeChild(indDest);
  const ibs=doc.getElementsByTagNameNS(NS,'IBSCBS')[0];
+ if(ibs&&indDest)ibs.insertBefore(indDest,ibs.getElementsByTagNameNS(NS,'valores')[0]);
  if(ibs){const trib=ibs.getElementsByTagNameNS(NS,'trib')[0];const grupo=doc.createElementNS(NS,'gIBSCBS');while(trib.firstChild)grupo.appendChild(trib.firstChild);trib.appendChild(grupo);const finProd=doc.createElementNS(NS,'finNFSe');finProd.textContent='0';ibs.insertBefore(finProd,ibs.firstChild);}
  return {...previa,xml:new XMLSerializer().serializeToString(doc),somenteHomologacao:false};
 }

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
 
 // Pacote oficial de PRODUÇÃO: 09/02/2026, preservado separadamente da homologação.
-const url="https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/nfse-esquemas_xsd-v1-01-20260209.zip";
+const url="https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.01-20260209.zip";
 const destino=resolve(process.cwd(),"nfse-xsds");
 const pasta=join(destino,"producao-20260209");
 const manifestPath=join(destino,"manifest-producao.json");

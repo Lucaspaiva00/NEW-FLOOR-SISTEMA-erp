@@ -7,11 +7,11 @@ import { xmlRegisterFsInputProviders } from "libxml2-wasm/lib/nodejs.mjs";
 xmlRegisterFsInputProviders();
 const base=resolve(process.cwd(),"nfse-xsds");
 function safePath(version,relative){
-  if(version!=="PRODREST-v1.01-20261020" || typeof relative!=="string" ||
+  if(version!=="PRODREST-v1.01-20261124" || typeof relative!=="string" ||
     !/^[\w. /()\-]+$/.test(relative) || relative.split("/").includes(".."))
     throw Error("Pacote de XSD não reconhecido");
-  const file=resolve(base,"20261020",relative);
-  if(!file.startsWith(resolve(base,"20261020")+sep))throw Error("Esquema fora da pasta");
+  const file=resolve(base,"20261124",relative);
+  if(!file.startsWith(resolve(base,"20261124")+sep))throw Error("Esquema fora da pasta");
   return file;
 }
 async function check(xml,onlySchema=false){

@@ -8,14 +8,14 @@ export type XsdResultado = {
 export function estadoXsdOficialSba():{disponivel:boolean,versao:string,fonte:string}{
   const arquivo=resolve(process.cwd(),"nfse-xsds","manifest.json");
   if(!existsSync(arquivo))return {
-    disponivel:false,versao:"PRODREST-v1.01-20261020",
+    disponivel:false,versao:"PRODREST-v1.01-20261124",
     fonte:"gov.br/nfse/Documentação Técnica (Homologação/testes)"
   };
   try{
     const m=JSON.parse(readFileSync(arquivo,"utf8"));
-    return {disponivel:m.versao==="PRODREST-v1.01-20261020"&&!!m.raiz,
+    return {disponivel:m.versao==="PRODREST-v1.01-20261124"&&!!m.raiz,
       versao:String(m.versao),fonte:String(m.fonte||"")};
-  }catch{return {disponivel:false,versao:"PRODREST-v1.01-20261020",fonte:"gov.br"};}
+  }catch{return {disponivel:false,versao:"PRODREST-v1.01-20261124",fonte:"gov.br"};}
 }
 /**
  * Validação XSD da DPS, isolada em processo Node ESM. Não usa shell,
@@ -24,7 +24,7 @@ export function estadoXsdOficialSba():{disponivel:boolean,versao:string,fonte:st
  */
 export async function validarDpsOficialSba(xml:string):Promise<XsdResultado>{
  if(!estadoXsdOficialSba().disponivel)return {
-   valido:false,erro:"Pacote XSD oficial de 20/10/2026 não disponível neste deploy. Validação e transmissão bloqueadas."
+   valido:false,erro:"Pacote XSD oficial de 24/11/2026 não disponível neste deploy. Validação e transmissão bloqueadas."
  };
  if(typeof xml!=="string"||xml.length>1_000_000)return {
    valido:false,erro:"XML excede o limite permitido para validação."

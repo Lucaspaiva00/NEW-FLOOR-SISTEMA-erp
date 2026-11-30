@@ -3,10 +3,10 @@ import { join, dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
 
-// Pacote oficial de PRODUÇÃO RESTRITA: 20/10/2026, não o de produção.
-const url="https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/esquemas_prod_restrita_20261020.zip";
+// Pacote oficial de PRODUÇÃO RESTRITA: 24/11/2026, não o de produção.
+const url="https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/esquemas-xsd-producao-restrita-20261124.zip";
 const destino=resolve(process.cwd(),"nfse-xsds");
-const pasta=join(destino,"20261020");
+const pasta=join(destino,"20261124");
 const manifestPath=join(destino,"manifest.json");
 const limite=15*1024*1024;
 const tempo=AbortSignal.timeout(15000);
@@ -51,7 +51,7 @@ async function baixar(){
     await writeFile(caminho,file.bytes);
   }
   const manifest={
-    fonte:url,versao:"PRODREST-v1.01-20261020",consultadoEm:new Date().toISOString(),
+    fonte:url,versao:"PRODREST-v1.01-20261124",consultadoEm:new Date().toISOString(),
     zipSha256:hash(zipped),raiz:candidates[0].name,
     arquivos:xmls.map(f=>({nome:f.name,sha256:f.hash}))
   };

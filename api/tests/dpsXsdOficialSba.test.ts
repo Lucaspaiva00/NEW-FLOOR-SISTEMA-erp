@@ -14,7 +14,7 @@ test("compilação do XSD oficial e suas inclusões funciona no validador",conte
   assert.equal(processo.status,0,"Processo XSD precisa terminar corretamente");
   const dados=JSON.parse(processo.stdout);
   assert.equal(dados.schemaCompilado,true,dados.erro||"XSD não foi compilado");
-  assert.equal(dados.versao,"PRODREST-v1.01-20261020");
+  assert.equal(dados.versao,"PRODREST-v1.01-20261124");
 });
 test("pacote oficial da DPS bloqueia XML estruturalmente incompleto",async context=>{
   if(!estadoXsdOficialSba().disponivel){

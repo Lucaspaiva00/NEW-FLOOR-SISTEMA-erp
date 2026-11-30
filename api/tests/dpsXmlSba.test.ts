@@ -116,7 +116,8 @@ test("Percentuais aproximados e IBS/CBS confirmados geram grupos exclusivos vál
   assert.match(previa.xml,/<pTotTrib><pTotTribFed>0.00<\/pTotTribFed><pTotTribEst>0.00<\/pTotTribEst><pTotTribMun>4.28<\/pTotTribMun><\/pTotTrib>/);
   assert.doesNotMatch(previa.xml,/<indTotTrib>|<pAliq>/);
   assert.match(previa.xml,/<cTribNac>141302<\/cTribNac><cNBS>101075000<\/cNBS><xDescServ>/);
-  assert.match(previa.xml,/<IBSCBS><cIndOp>050101<\/cIndOp><indDest>0<\/indDest><valores><trib><CST>000<\/CST><cClassTrib>000001<\/cClassTrib>/);
+  assert.match(previa.xml,/<\/toma><indDest>0<\/indDest><serv>/);
+  assert.match(previa.xml,/<IBSCBS><cIndOp>050101<\/cIndOp><valores><trib><CST>000<\/CST><cClassTrib>000001<\/cClassTrib>/);
   assert.equal(estadoXsdOficialSba().disponivel,true,"Pacote oficial necessário para validar estes grupos");
   const segredo=process.env.CERTIFICADO_ENCRYPTION_KEY;
   try{

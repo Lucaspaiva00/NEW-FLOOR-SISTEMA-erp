@@ -108,7 +108,7 @@ export function montarDpsPreviaSba(nota:any,agora=new Date()):DpsSbaPrevia{
   const totalTribXml=totalTrib==="PERCENTUAL"
     ?"<pTotTrib>"+["pTotTribFed","pTotTribEst","pTotTribMun"].map(k=>tag(k,Number(String(extra[k]).replace(",",".")).toFixed(2))).join("")+"</pTotTrib>"
     :tag("indTotTrib","0");
-  const ibsCbs=temIbsCbs?"<IBSCBS>"+tag("cIndOp",extra.ibsCbsIndOp)+tag("indDest",extra.ibsCbsIndDest)+
+  const ibsCbs=temIbsCbs?"<IBSCBS>"+tag("cIndOp",extra.ibsCbsIndOp)+
     "<valores><trib>"+tag("CST",extra.ibsCbsCst)+tag("cClassTrib",extra.ibsCbsClassTrib)+"</trib></valores></IBSCBS>":"";
   const valores="<vServPrest>"+tag("vServ",fmtValor(nota.valorServicos))+"</vServPrest>"+
     "<trib><tribMun>"+tag("tribISSQN",tribIss)+tag("tpRetISSQN",tipoRet)+"</tribMun>"+
@@ -123,7 +123,7 @@ export function montarDpsPreviaSba(nota:any,agora=new Date()):DpsSbaPrevia{
     tag("serie",String(Number(serie)))+tag("nDPS",String(numero))+
     tag("dCompet",dataCompetencia(nota.dataEmissao))+
     tag("tpEmit","1")+tag("finNFSe","0")+tag("cLocEmi",municipio)+
-    "<prest>"+prest+"</prest><toma>"+toma+"</toma><serv>"+serv+
+    "<prest>"+prest+"</prest><toma>"+toma+"</toma>"+tag("indDest","0")+"<serv>"+serv+
     "</serv><valores>"+valores+"</valores>"+ibsCbs+
     "</infDPS></DPS>";
   return {
