@@ -1,4 +1,4 @@
-import { processarBoletoSantander } from "../controller/ctboletoSantander";
+import { baixarBoletoSantander, processarBoletoSantander } from "../controller/ctboletoSantander";
 import * as historicoLegadoSba from '../controller/cthistoricoLegadoSba';
 import * as nfeExternaSba from "../controller/ctnfeExternaSba";
 import * as superadmin from '../controller/ctsuperadmin';
@@ -272,6 +272,7 @@ routes.route("/fiscal/notas/:id")
 routes.get("/fiscal/notas/:id/conferir",auth,fiscal.conferirNota);
 routes.get("/fiscal/notas/:id/payload", auth, fiscal.visualizarPayload);
 routes.post("/fiscal/notas/:id/emitir", auth, fiscal.emitirNota);
+routes.get("/fiscal/notas/:id/boleto-santander/pdf", auth, requireRole(["ADMIN", "SUPER_ADMIN"]), baixarBoletoSantander);
 routes.post("/fiscal/notas/:id/boleto-santander", auth, requireRole(["ADMIN", "SUPER_ADMIN"]), processarBoletoSantander);
 routes.post("/fiscal/notas/:id/enviar-emails", auth, fiscal.enviarEmailsNewFloor);
 routes.post("/fiscal/notas/:id/consultar", auth, fiscal.consultarNota);

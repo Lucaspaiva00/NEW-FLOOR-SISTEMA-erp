@@ -250,14 +250,38 @@
      : boleto ? "Consultar boleto Santander (sandbox)" : "Gerar boleto Santander (sandbox)";
    };
    atualizarBotao();
+   const path = API_URL + "/fiscal/notas/" + nota.notafiscalid;
+   const headers = { Authorization: "Bearer " + tokenNewFloor, "Content-Type": "application/json" };
    const exibir = () => Swal.fire({ icon: "success", title: "Boleto Santander em sandbox",
     text: valor + " • Vencimento " + boleto.vencimento.split("-").reverse().join("/") + " • Linha digitável " + boleto.linhaDigitavel,
+    confirmButtonText: "Baixar boleto PDF", showCancelButton: true, cancelButtonText: "Fechar",
+    showLoaderOnConfirm: true,
+    allowOutsideClick: () => !Swal.isLoading(),
+    preConfirm: async () => {
+     try {
+      const resposta = await fetch(path + "/boleto-santander/pdf", { headers });
+      if (!resposta.ok) {
+       const erro = await resposta.json().catch(() => null);
+       throw Error(erro?.error || "Não foi possível baixar o PDF.");
+      }
+      const url = URL.createObjectURL(await resposta.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "boleto-santander-sandbox-" + nota.notafiscalid + ".pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+     } catch (error) {
+      Swal.showValidationMessage(error.message);
+      return false;
+     }
+    },
    });
    botao.addEventListener("click", async () => {
     if (boleto?.linhaDigitavel) { await exibir(); return; }
     botao.disabled = true;
-    const path = API_URL + "/fiscal/notas/" + nota.notafiscalid;
-    const headers = { Authorization: "Bearer " + tokenNewFloor, "Content-Type": "application/json" };
     try {
      let dados = { acao: "consultar" };
      if (!boleto) {

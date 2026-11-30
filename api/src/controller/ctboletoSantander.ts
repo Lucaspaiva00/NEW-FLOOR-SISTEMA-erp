@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
 import prisma from "../prisma";
+import { gerarBoletoSantanderPdf } from "../services/santanderBoletoPdf.service";
 import { conectarSantander, dataBrasilia, dadosBoletoSantander, ErroBoleto, notaElegivelSantander, payloadSantander } from "../services/santanderBoleto.service";
 
 export const resumoBoletoSantander = {
@@ -64,5 +65,36 @@ export async function processarBoletoSantander(req: Request, res: Response): Pro
       return;
     }
     res.status(500).json({ error: "Falha ao processar o boleto Santander no ERP." });
+  }
+}
+
+export async function baixarBoletoSantander(req: Request, res: Response): Promise<void> {
+  const id = Number(req.params.id);
+  if (req.empresaId !== 1 || !Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
+    res.status(404).json({ error: "Boleto Santander indisponível." });
+    return;
+  }
+  try {
+    const nota = await prisma.notaFiscal.findFirst({
+      where: { notafiscalid: id, empresaId: req.empresaId },
+      select: {
+        numero: true, destinatarioNome: true, boletoSantander: { select: resumoBoletoSantander },
+        empresaFiscal: { select: { razaoSocial: true } },
+      },
+    });
+    const boleto = nota?.boletoSantander;
+    if (!nota || !boleto?.linhaDigitavel || !boleto.codigoBarras) {
+      res.status(404).json({ error: "Boleto Santander confirmado não encontrado." });
+      return;
+    }
+    const pdf = await gerarBoletoSantanderPdf({
+      numeroNota: nota.numero ?? String(id), beneficiario: nota.empresaFiscal.razaoSocial,
+      pagador: nota.destinatarioNome, valor: Number(boleto.valor), vencimento: boleto.vencimento,
+      nossoNumero: boleto.nossoNumero, linhaDigitavel: boleto.linhaDigitavel, codigoBarras: boleto.codigoBarras,
+    });
+    res.set("Cache-Control", "private, no-store")
+      .attachment(`boleto-santander-sandbox-${id}.pdf`).type("application/pdf").send(pdf);
+  } catch {
+    res.status(500).json({ error: "Não foi possível gerar o PDF do boleto Santander." });
   }
 }
