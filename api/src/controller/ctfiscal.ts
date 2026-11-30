@@ -1,3 +1,5 @@
+import { notaElegivelSantander } from "../services/santanderBoleto.service";
+import { resumoBoletoSantander } from "./ctboletoSantander";
 import {montarDpsProducaoSba} from '../services/dpsProducaoSba.service';
 import {montarDpsPreviaSba} from "../services/dpsXmlSba.service";
 import {consultarHomologacaoSba} from "./cttransmissaoSba";
@@ -566,7 +568,13 @@ export const buscarNota = async (req: Request, res: Response): Promise<void> => 
     }
     const extra=nota.payloadExtra as any;
     const payloadExtra=extra?.origem==='XML_EXTERNO_SBA'?{origem:extra.origem,hash:extra.hash,temPdf:!!extra.pdfBase64}:nota.payloadExtra;
-    res.json({ ...nota,payloadExtra, empresaFiscal: semTokens(nota.empresaFiscal) });
+    const habilitaBoleto = ["ADMIN", "SUPER_ADMIN"].includes(req.usuario?.role ?? "") && notaElegivelSantander(nota);
+    const boletoSantander = habilitaBoleto ? await prisma.boletoSantander.findUnique({
+      where: { notaId: nota.notafiscalid }, select: resumoBoletoSantander,
+    }) : undefined;
+    res.json({ ...nota, payloadExtra, empresaFiscal: semTokens(nota.empresaFiscal),
+      ...(habilitaBoleto ? { santanderSandbox: { boleto: boletoSantander, valor: nota.valorTotal.toFixed(2) } } : {}),
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: "Erro ao buscar nota fiscal." });

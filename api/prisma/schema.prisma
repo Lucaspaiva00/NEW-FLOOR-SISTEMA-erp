@@ -515,6 +515,7 @@ model NotaFiscal {
   proposta                      Proposta?           @relation(fields: [propostaId], references: [propostaid])
   itens                         ItemNotaFiscal[]
   eventos                       EventoNotaFiscal[]
+  boletoSantander               BoletoSantander?
 
   @@unique([empresaId, referencia])
   @@index([empresaId])
@@ -524,6 +525,21 @@ model NotaFiscal {
   @@index([status])
   @@index([tipo])
   @@index([createdAt])
+}
+
+model BoletoSantander {
+  notaId        Int        @id
+  nota          NotaFiscal @relation(fields: [notaId], references: [notafiscalid], onDelete: Restrict)
+  workspace     String
+  convenio      String
+  nossoNumero   String
+  emissao       String
+  vencimento    String
+  valor         Decimal    @db.Decimal(14, 2)
+  linhaDigitavel String?
+  codigoBarras   String?
+
+  @@unique([convenio, nossoNumero])
 }
 
 model ItemNotaFiscal {

@@ -234,7 +234,56 @@
     finally{btn.disabled=false;}
    });
   }
-  window.addEventListener("newfloor-nota-detalhe",event=>{window.__newFloorNotaAtual=event.detail;colocarEnvio();});
+  window.addEventListener("newfloor-nota-detalhe", event => {
+   const nota = event.detail;
+   window.__newFloorNotaAtual = nota;
+   colocarEnvio();
+   if (!nota.santanderSandbox || !botoes) return;
+
+   let boleto = nota.santanderSandbox.boleto;
+   const valor = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(nota.santanderSandbox.valor));
+   const botao = document.createElement("button");
+   botao.type = "button";
+   botao.className = "btn btn-outline-primary";
+   const atualizarBotao = () => {
+    botao.textContent = boleto?.linhaDigitavel ? "Ver boleto Santander (sandbox)"
+     : boleto ? "Consultar boleto Santander (sandbox)" : "Gerar boleto Santander (sandbox)";
+   };
+   atualizarBotao();
+   const exibir = () => Swal.fire({ icon: "success", title: "Boleto Santander em sandbox",
+    text: valor + " • Vencimento " + boleto.vencimento.split("-").reverse().join("/") + " • Linha digitável " + boleto.linhaDigitavel,
+   });
+   botao.addEventListener("click", async () => {
+    if (boleto?.linhaDigitavel) { await exibir(); return; }
+    botao.disabled = true;
+    const path = API_URL + "/fiscal/notas/" + nota.notafiscalid;
+    const headers = { Authorization: "Bearer " + tokenNewFloor, "Content-Type": "application/json" };
+    try {
+     let dados = { acao: "consultar" };
+     if (!boleto) {
+      const data = await Swal.fire({ title: "Boleto de teste de " + valor, text: "Escolha o vencimento para esta NFS-e.",
+       input: "date", inputValidator: value => !value && "Informe o vencimento.",
+       showCancelButton: true, confirmButtonText: "Gerar no sandbox", cancelButtonText: "Voltar",
+      });
+      if (!data.isConfirmed) return;
+      dados = { acao: "registrar", vencimento: data.value };
+     }
+     const resposta = await fetch(path + "/boleto-santander", { method: "POST", headers, body: JSON.stringify(dados) });
+     const retorno = await resposta.json();
+     if (!resposta.ok) throw Error(retorno.error || "Não foi possível processar o boleto.");
+     boleto = retorno;
+     await exibir();
+    } catch (error) {
+     const detalhe = await fetch(path, { headers }).then(r => r.ok ? r.json() : null).catch(() => null);
+     if (detalhe?.santanderSandbox) boleto = detalhe.santanderSandbox.boleto;
+     await Swal.fire({ icon: "error", title: "Boleto Santander", text: error.message });
+    } finally {
+     atualizarBotao();
+     botao.disabled = false;
+    }
+   });
+   botoes.appendChild(botao);
+  });
  }
  iniciar().catch(e=>console.error("Recursos New Floor indisponíveis",e));
 })();

@@ -42,3 +42,36 @@ Novos orçamentos SBA usam `composicaoCustos.versao = 2`. Cada serviço contém 
 A API recalcula os custos e todos os valores; ignora totalizadores enviados pelo navegador. As listas globais são derivadas dos serviços para manter catálogo/fornecedores e validação de tenant, sem duplicar custos. Impostos são calculados por serviço e somados. O resumo geral usa margem e alíquota efetivas ponderadas. Os limites totais permanecem 100 serviços, 200 materiais e 100 linhas de mão de obra.
 
 Orçamentos sem versão 2 mantêm o editor e cálculo anteriores. A ação explícita “Organizar custos por serviço” preserva os preços manuais e coloca inicialmente os custos legados no primeiro serviço, com aviso visível para revisão da distribuição. Nenhuma proposta existente é alterada ao apenas abri-la. O PDF recebe somente os itens comerciais, sem materiais, mão de obra interna, margem ou lucro. Outros perfis mantêm o formato anterior.
+
+## Santander em sandbox, New Floor
+
+O piloto fica disponível para administradores no detalhe da NFS-e autorizada
+selecionada na configuração do servidor. Confirme no Santander que o workspace e o
+convênio pertencem à mesma emissora fiscal da nota antes de habilitar o piloto.
+Aplique a migração `20261130120000_boleto_santander` no banco do ERP pela rotina
+de migrações do servidor antes de habilitar a funcionalidade.
+
+Configure no backend:
+
+| Variável | Configuração |
+| --- | --- |
+| `SANTANDER_SANDBOX_NOTA_ID` | ID interno da NFS-e autorizada selecionada para teste |
+| `SANTANDER_SANDBOX_VALOR` | Valor autorizado para o piloto, com ponto decimal |
+| `SANTANDER_SANDBOX_EMISSORA_ID` | ID interno da emissora fiscal da nota, confirmado com o titular do convênio |
+| `SANTANDER_CLIENT_ID` e `SANTANDER_CLIENT_SECRET` | Credenciais da aplicação sandbox |
+| `SANTANDER_WORKSPACE_ID` e `SANTANDER_COVENANT_CODE` | Workspace e convênio já associados no Santander |
+| `SANTANDER_SANDBOX_NOSSO_NUMERO` | Número exclusivo reservado para o piloto, de 1 a 13 dígitos e sem zeros à esquerda |
+| `SANTANDER_CERT_PATH` e `SANTANDER_KEY_PATH` | Caminhos do certificado PEM e da chave privada correspondente, provisionados como arquivos secretos |
+| `SANTANDER_KEY_PASSPHRASE` | Senha da chave privada, quando criptografada |
+
+Em Fiscal → Notas fiscais, abra a nota configurada e clique em **Gerar boleto
+Santander (sandbox)**. Escolha o vencimento. A tela mostra a linha digitável
+quando o Santander confirma o registro de teste. Em caso de resposta
+inconclusiva, use **Consultar boleto Santander (sandbox)** na mesma nota.
+A consulta usa a referência original e o banco documenta uma janela de até
+D+2. Se o Santander rejeitar a solicitação ou mantiver o resultado
+inconclusivo, confira o registro com o banco antes de qualquer nova tentativa.
+
+O fluxo usa o host sandbox e `environment: TESTE`. Não emite outra nota e
+não dispara e-mail ao tomador. Mantenha todas as credenciais e os arquivos
+privados na configuração do servidor, fora do Git.
