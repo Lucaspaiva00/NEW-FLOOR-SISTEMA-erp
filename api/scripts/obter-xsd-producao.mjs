@@ -1,4 +1,4 @@
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join, dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
@@ -8,22 +8,12 @@ const url="https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documen
 const destino=resolve(process.cwd(),"nfse-xsds");
 const pasta=join(destino,"producao-20260209");
 const manifestPath=join(destino,"manifest-producao.json");
-const limite=15*1024*1024;
-const tempo=AbortSignal.timeout(15000);
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
+const sha256Oficial="e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072";
 async function baixar(){
-  const resp=await fetch(url,{signal:tempo,redirect:"follow",headers:{"Accept":"application/zip,application/octet-stream"}});
-  if(!resp.ok)throw Error("HTTP "+resp.status);
-  if(new URL(resp.url).hostname!=="www.gov.br")throw Error("Redirecionamento fora do gov.br");
-  const total=Number(resp.headers.get("content-length"));
-  if(Number.isFinite(total)&&total>limite)throw Error("ZIP oficial maior que 15 MB");
-  const parts=[];let tam=0;
-  for await(const chunk of resp.body){
-    tam+=chunk.length;
-    if(tam>limite)throw Error("ZIP oficial maior que 15 MB");
-    parts.push(chunk);
-  }
-  const zipped=Buffer.concat(parts);
+  const arquivo=url.split("/").at(-1);
+  const zipped=await readFile(new URL("../vendor/nfse/"+arquivo,import.meta.url));
+  if(hash(zipped)!==sha256Oficial)throw Error("SHA-256 do pacote XSD oficial divergente");
   const files=unzipSync(new Uint8Array(zipped));
   let tamanhoTotal=0;let xmls=[];
   for(const [name,bytes]of Object.entries(files)){
