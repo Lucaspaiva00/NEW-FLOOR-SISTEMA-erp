@@ -98,3 +98,28 @@ export async function baixarBoletoSantander(req: Request, res: Response): Promis
     res.status(500).json({ error: "Não foi possível gerar o PDF do boleto Santander." });
   }
 }
+
+export async function atalhoBoletoSantander(req: Request, res: Response): Promise<void> {
+  res.set("Cache-Control", "private, no-store");
+  const id = Number(process.env.SANTANDER_SANDBOX_NOTA_ID);
+  if (req.empresaId !== 1 || !Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
+    res.json(null);
+    return;
+  }
+  try {
+    const nota = await prisma.notaFiscal.findFirst({
+      where: { notafiscalid: id, empresaId: req.empresaId },
+      include: { boletoSantander: { select: { linhaDigitavel: true } } },
+    });
+    if (!nota || !notaElegivelSantander(nota)) {
+      res.json(null);
+      return;
+    }
+    res.json({
+      notaId: nota.notafiscalid, propostaId: nota.propostaId,
+      situacao: nota.boletoSantander?.linhaDigitavel ? "confirmado" : nota.boletoSantander ? "pendente" : "novo",
+    });
+  } catch {
+    res.status(500).json({ error: "Não foi possível localizar o boleto Santander." });
+  }
+}

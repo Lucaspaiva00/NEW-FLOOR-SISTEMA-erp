@@ -244,6 +244,7 @@
    const valor = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(nota.santanderSandbox.valor));
    const botao = document.createElement("button");
    botao.type = "button";
+   botao.dataset.acaoBoletoSantander = "";
    botao.className = "btn btn-outline-primary";
    const atualizarBotao = () => {
     botao.textContent = boleto?.linhaDigitavel ? "Ver boleto Santander (sandbox)"
@@ -309,5 +310,5 @@
    botoes.appendChild(botao);
   });
  }
- iniciar().catch(e=>console.error("Recursos New Floor indisponíveis",e));
+ window.newFloorFiscalPronto = iniciar().catch(e=>console.error("Recursos New Floor indisponíveis",e));
 })();

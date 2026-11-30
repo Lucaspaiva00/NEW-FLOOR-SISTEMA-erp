@@ -1039,10 +1039,16 @@
     window.dispatchEvent(new CustomEvent("sba-nota-detalhe",{detail:{id:n.notafiscalid,tipo:n.tipo,status:n.status,ambiente:n.ambienteEmissao||n.empresaFiscal?.ambiente,testeProducaoSba:n.payloadExtra?.sbaTesteProducao===true,versao:n.updatedAt,valorTotal:Number(n.valorTotal),tomador:n.destinatarioNome,documento:n.destinatarioCnpj||n.destinatarioCpf,propostaId:n.propostaId,chave:n.chave,numero:n.numero,cancelamentoPendente:(n.eventos||[]).some(e=>e.tipo==='SBA_CANCELAMENTO'&&e.status==='PENDENTE'),diretaProducaoSba:n.payloadEnviado?.provedor==='SEFIN_NACIONAL_DIRETO_PRODUCAO',diretaSba:n.payloadEnviado?.provedor==="SEFIN_NACIONAL_DIRETO_HOMOLOGACAO"}}));
   }
 
-  async function abrirDetalheNota(id) {
+  async function abrirDetalheNota(id, abrirBoleto = false) {
     try {
       notaAtual = await api(`/fiscal/notas/${id}`);
+      if (notaAtual.santanderSandbox) await window.newFloorFiscalPronto;
       renderDetalhe(notaAtual);
+      if (abrirBoleto && notaAtual.santanderSandbox) {
+        $("modalDetalheFiscal").addEventListener("shown.bs.modal", () => {
+          $("acoesDetalheFiscal").querySelector("[data-acao-boleto-santander]")?.click();
+        }, { once: true });
+      }
       modalDetalhe.show();
     } catch (error) {
       mostrarErro(error, "Erro ao abrir documento fiscal");
@@ -1257,6 +1263,7 @@
         removerEmpresa(removerEmpresaBtn.dataset.removerEmpresa);
         return;
       }
+      if (event.target.closest("[data-santander-atalho]")) return;
       const abrirNotaBtn = event.target.closest("[data-abrir-nota]");
       if (abrirNotaBtn) {
         abrirDetalheNota(abrirNotaBtn.dataset.abrirNota);
@@ -1288,7 +1295,7 @@
     const params = new URLSearchParams(window.location.search);
     const propostaId = params.get("propostaId");
     const notaImportada = params.get("nota");
-    if (notaImportada && /^\d+$/.test(notaImportada)) { abrirDetalheNota(Number(notaImportada)); window.history.replaceState({}, "", window.location.pathname); return; }
+    if (notaImportada && /^\d+$/.test(notaImportada)) { abrirDetalheNota(Number(notaImportada), params.get("boleto") === "santander"); window.history.replaceState({}, "", window.location.pathname); return; }
 
     if (!propostaId) return;
 
