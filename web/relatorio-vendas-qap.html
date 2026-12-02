@@ -15,15 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/materiais.css"><link rel="stylesheet" href="css/modais.css?v=20261105-global">
-<style>
-@media print {
-  .sidebar,.mobile-menu-btn,#pdfVendasQap { display:none !important }
-  .layout,.main-content,.material-catalog,.table-responsive { display:block !important; margin:0 !important; width:100% !important; max-width:none !important; overflow:visible !important; box-shadow:none !important }
-  tr { break-inside:avoid }
-  #filtrosVendasQap { font-size:0.85rem }
-}
-.material-page h2 { font-size:1.15rem; margin-top:1.5rem }
-</style></head>
+<link rel="stylesheet" href="css/relatorio-vendas-qap.css?v=2"></head>
 
 <body>
 
@@ -66,20 +58,32 @@
 
         </aside>
 
-        <main class="main-content material-page">
-            <header class="material-header"><h1>Relatório de vendas</h1><button type="button" class="material-button primary" id="pdfVendasQap" disabled>Exportar PDF</button></header>
-            <section class="material-catalog">
-            <p id="statusPainelQap" role="status">Carregando…</p>
-            <form id="filtrosVendasQap" class="material-grid mb-4">
-<label class="material-field">De<input type="date" id="vendasInicio"></label>
-<label class="material-field">Até<input type="date" id="vendasFim"></label>
-<label class="material-field">Vendedor<select id="vendasVendedor"><option value="">Todos</option></select></label>
-<label class="material-field">Buscar venda<input type="search" id="vendasBusca" placeholder="Número ou cliente"></label>
-</form>
-<div id="totalVendasQap" class="material-stats"></div>
-<h2>Ranking por vendedor</h2><div id="rankingQap" class="table-responsive"></div>
-<h2>Vendas e materiais</h2><div id="vendasQap" class="table-responsive"></div>
-            </section>
+        <main class="main-content sales-report">
+            <div class="sales-shell">
+                <header class="sales-header">
+                    <div><p>QAP Autopeças</p><h1>Relatório de vendas</h1></div>
+                    <button type="button" class="sales-primary" id="pdfVendasQap" disabled>Exportar PDF</button>
+                </header>
+                <form id="filtrosVendasQap" class="sales-filters">
+                    <label>Buscar venda<input type="search" id="vendasBusca" placeholder="Proposta, cliente ou título"></label>
+                    <label>Vendedor<select id="vendasVendedor"><option value="">Todos os vendedores</option></select></label>
+                    <label>De<input type="date" id="vendasInicio"></label>
+                    <label>Até<input type="date" id="vendasFim"></label>
+                    <button type="reset" class="sales-clear">Limpar</button>
+                </form>
+                <p id="statusPainelQap" role="status">Carregando vendas…</p>
+                <div id="totalVendasQap" class="sales-metrics"></div>
+                <div class="sales-content">
+                    <section class="sales-panel" aria-labelledby="tituloVendasQap">
+                        <header><div><h2 id="tituloVendasQap">Vendas</h2><p id="contagemVendasQap" aria-live="polite"></p></div></header>
+                        <div id="vendasQap"></div>
+                    </section>
+                    <section class="sales-panel sales-ranking" aria-labelledby="tituloRankingQap">
+                        <header><div><h2 id="tituloRankingQap">Ranking de vendedores</h2><p>Por valor bruto vendido</p></div></header>
+                        <div id="rankingQap"></div>
+                    </section>
+                </div>
+            </div>
         </main>
     </div>
 
@@ -87,7 +91,7 @@
 
     <script src="js/config.js"></script>
     <script src="js/utils.js"></script>
-    <script src="js/relatorios-qap.js"></script>
+    <script src="js/relatorios-qap.js?v=20261202-layout"></script>
 
     <script src="js/menu-mobile.js"></script>
     <script src="js/sidebar.js?v=20261202-qap-vendas"></script>

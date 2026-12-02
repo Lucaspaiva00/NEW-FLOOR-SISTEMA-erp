@@ -44,22 +44,45 @@
         }
         ranking.set(v.vendedorId, r);
       }
-      $("totalVendasQap").innerHTML = `<div><span>Vendas</span><strong>${linhas.length}</strong></div>
-        <div><span>Venda bruta</span><strong>${moeda(bruto)}</strong></div>
-        <div><span>Líquido após materiais · ${completas}/${linhas.length} com custo</span><strong>${moeda(completas ? liquido : null)}</strong></div>`;
-      $("rankingQap").innerHTML = tabela(["Vendedor", "Vendas", "Bruto", "Markup"], [...ranking.values()]
-        .sort((a, b) => b.bruto - a.bruto || b.quantidade - a.quantidade)
-        .map(r => linha([safe(r.nome), r.quantidade, moeda(r.bruto), markup(r.produtos, r.custo)])));
-      $("vendasQap").innerHTML = tabela(["Proposta / cliente", "Vendedor", "Venda bruta", "Custo material", "Líquido", "Markup"], linhas.flatMap(v => [
-        linha([`<strong>#${safe(v.numero)}</strong> ${safe(v.cliente)}<br><small>${dia.format(new Date(v.data)).split("-").reverse().join("/")}</small>`,
-          safe(v.vendedor), moeda(v.bruto), `${moeda(v.custo)}${v.custo == null ? "" : v.realizado ? " · realizado" : " · previsto"}`,
-          moeda(v.liquido), markup(v.produtos, v.custo)]),
-        `<tr><td colspan="6"><details><summary>Materiais da venda</summary>${tabela(["Peça", "Quantidade", "Fornecedor", "Unitário cotado", "Total cotado", "Unitário pago", "Total pago"],
-          v.materiais.map(i => linha([descricao(i.nome), decimal.format(i.quantidade), safe(i.fornecedor || "—"), moeda(i.unitario), moeda(i.custo), moeda(i.pagoUnitario), moeda(i.pagoTotal)])))}</details></td></tr>`,
-      ]));
+      const metric = (nome, valor, detalhe = "", destaque = false) =>
+        `<div class="sales-metric${destaque ? " sales-metric--result" : ""}"><span>${nome}</span><strong>${valor}</strong>${detalhe ? `<small>${detalhe}</small>` : ""}</div>`;
+      const custo = completas ? [...ranking.values()].reduce((soma, r) => soma + r.custo, 0) : null;
+      const cobertura = completas < linhas.length ? `${completas} de ${linhas.length} vendas com custo` : "";
+      $("totalVendasQap").innerHTML = [
+        metric("Venda bruta", moeda(bruto), "Inclui frete cobrado"),
+        metric("Custo dos materiais", moeda(custo), cobertura || "Pago ou previsto"),
+        metric("Líquido após materiais", moeda(completas ? liquido : null), cobertura, true),
+        metric("Vendas no período", decimal.format(linhas.length)),
+      ].join("");
+      $("contagemVendasQap").textContent = `${linhas.length} venda${linhas.length === 1 ? "" : "s"}`;
+      const classificados = [...ranking.values()].sort((a, b) => b.bruto - a.bruto || b.quantidade - a.quantidade);
+      $("rankingQap").innerHTML = classificados.length
+        ? `<ol class="sales-positions">${classificados.map((r, i) => `<li><span class="sales-position">${i + 1}</span>
+          <div><strong>${safe(r.nome)}</strong><small>${r.quantidade} venda${r.quantidade === 1 ? "" : "s"}</small></div>
+          <div class="sales-rank-value"><strong>${moeda(r.bruto)}</strong><small>Markup ${markup(r.produtos, r.custo)}</small></div></li>`).join("")}</ol>`
+        : '<p class="sales-empty">Nenhum vendedor no período selecionado.</p>';
+      const etapas = {APROVADA: "Aprovada", EXECUTANDO: "Aprovada para compra", ENTREGUE: "Entregue"};
+      const valor = (nome, valor, detalhe = "") =>
+        `<div><dt>${nome}</dt><dd>${valor}${detalhe ? `<small>${detalhe}</small>` : ""}</dd></div>`;
+      $("vendasQap").innerHTML = linhas.map(v => {
+        const data = dia.format(new Date(v.data)).split("-").reverse().join("/");
+        const materiais = tabela(["Peça", "Qtd.", "Fornecedor", "Unitário cotado", "Total cotado", "Unitário pago", "Total pago"],
+          v.materiais.map(i => linha([descricao(i.nome), decimal.format(i.quantidade), safe(i.fornecedor || "—"),
+            moeda(i.unitario), moeda(i.custo), moeda(i.pagoUnitario), moeda(i.pagoTotal)])));
+        return `<article class="sale-record">
+          <header class="sale-heading"><div><h3><span>#${safe(v.numero)}</span> ${safe(v.cliente || v.titulo || "Venda")}</h3>
+          <p>${data} · ${safe(v.vendedor)}</p></div>${etapas[v.status] ? `<span class="sale-stage">${etapas[v.status]}</span>` : ""}</header>
+          <dl class="sale-stats">${valor("Venda bruta", moeda(v.bruto))}
+            ${valor("Custo dos materiais", moeda(v.custo), v.custo == null ? "Sem custo informado" : v.realizado ? "Pago" : "Previsto")}
+            ${valor("Líquido após materiais", moeda(v.liquido))}
+            ${valor("Markup", markup(v.produtos, v.custo), "Sem frete")}</dl>
+          <details class="sale-materials"><summary>Ver materiais (${v.materiais.length})</summary><div class="table-responsive">${materiais}</div></details>
+        </article>`;
+      }).join("") || '<p class="sales-empty">Nenhuma venda corresponde aos filtros.</p>';
       $("pdfVendasQap").disabled = !linhas.length;
     }
     $("filtrosVendasQap").addEventListener("input", renderizar);
+    $("filtrosVendasQap").addEventListener("reset", () => setTimeout(renderizar, 0));
     $("filtrosVendasQap").onsubmit = e => e.preventDefault();
     $("pdfVendasQap").onclick = () => {
       const fechados = Array.from($("vendasQap").querySelectorAll("details:not([open])"));
