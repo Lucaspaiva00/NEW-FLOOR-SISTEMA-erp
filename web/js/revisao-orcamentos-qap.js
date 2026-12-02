@@ -16,7 +16,14 @@ const COLUNAS_ORCAMENTO_QAP = {
 };
 
 function textoOrcamentoQap(texto) {
-  return texto.replace(/\bpropostas?\b/gi, palavra => {
+  return texto
+    .replace(/\buma nova proposta comercial\b/gi, "um novo orçamento")
+    .replace(/\bNova proposta\b/g, "Novo orçamento")
+    .replace(/\bnova proposta\b/g, "novo orçamento")
+    .replace(/\bFinanceiro e serviços da proposta\b/g, "Preços, frete e condições de pagamento")
+    .replace(/\bda proposta\b/gi, "do orçamento")
+    .replace(/\bna proposta\b/gi, "no orçamento")
+    .replace(/\bpropostas?\b/gi, palavra => {
     const destino = palavra.toLowerCase().endsWith("s") ? "orçamentos" : "orçamento";
     if (palavra === palavra.toUpperCase()) return destino.toUpperCase();
     return palavra[0] === "P" ? destino[0].toUpperCase() + destino.slice(1) : destino;
