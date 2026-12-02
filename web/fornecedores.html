@@ -9,12 +9,19 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
     <link rel="stylesheet" href="css/dashboard.css">
-    <link rel="stylesheet" href="css/vendedores.css">
+    <link rel="stylesheet" href="css/clientes.css">
     <link rel="stylesheet" href="css/menu-mobile.css?v=20261014-mobile">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/materiais.css"><link rel="stylesheet" href="css/modais.css?v=20261105-global">
+    <style>
+        @media (min-width: 1000px) {
+            .main-content:has(#listaFornecedores) .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        #listaFornecedores .status-inativo { background: #e2e8f0; color: #334155; }
+        #erroFornecedor:empty { display: none; }
+    </style>
 </head>
 
 <body>
@@ -58,17 +65,47 @@
 
         </aside>
 
-        <main class="main-content material-page"><header class="material-header"><div><p class="eyebrow">CADASTRO DE COMPRAS</p><h1>Fornecedores</h1><p>Contatos e condições de pagamento das suas compras.</p></div><button id="novoFornecedor" class="material-button primary" type="button">＋ Novo fornecedor</button></header><section class="material-catalog"><label class="catalog-search">Buscar fornecedor<input id="buscaFornecedor" type="search" placeholder="Nome ou CNPJ"></label><div id="listaFornecedores"></div><div class="d-flex gap-3 mt-3 align-items-center"><button id="anteriorFornecedor" class="btn btn-outline-secondary">Anterior</button><span id="paginaFornecedor"></span><button id="proximoFornecedor" class="btn btn-outline-secondary">Próxima</button></div><p id="erroFornecedor" role="status"></p></section></main></div>
+        <main class="main-content">
+            <div class="topbar">
+                <div>
+                    <h1>Fornecedores</h1>
+                    <p>Cadastros, contatos e condições de compra.</p>
+                </div>
+                <div class="top-actions">
+                    <div class="search-wrap">
+                        <span class="search-icon" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5" stroke-linecap="round"/></svg>
+                        </span>
+                        <input id="buscaFornecedor" class="search" type="search" aria-label="Buscar fornecedor" placeholder="Nome ou CNPJ">
+                    </div>
+                    <button id="novoFornecedor" class="btn-new" type="button">+ Novo fornecedor</button>
+                </div>
+            </div>
+            <div class="kpis" aria-label="Resumo de fornecedores">
+                <div class="kpi-card"><span>Total de fornecedores</span><h2 id="totalFornecedores">0</h2></div>
+                <div class="kpi-card"><span>Fornecedores ativos</span><h2 id="ativosFornecedores">0</h2></div>
+                <div class="kpi-card"><span>Fornecedores inativos</span><h2 id="inativosFornecedores">0</h2></div>
+            </div>
+            <p id="erroFornecedor" role="status"></p>
+            <div id="listaFornecedores" class="clientes-grid" aria-live="polite"></div>
+            <nav id="paginacaoFornecedor" aria-label="Paginação de fornecedores" class="mt-4 text-center" hidden>
+                <button id="anteriorFornecedor" class="btn btn-outline-secondary" type="button">Anterior</button>
+                <span id="paginaFornecedor" class="mx-2"></span>
+                <button id="proximoFornecedor" class="btn btn-outline-secondary" type="button">Próxima</button>
+            </nav>
+        </main>
+    </div>
+
 <div class="modal fade material-editor-modal" id="modalFornecedor" tabindex="-1" aria-labelledby="tituloFornecedor"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 class="modal-title" id="tituloFornecedor">Novo fornecedor</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body"><form id="formFornecedor"><input id="fornecedorId" type="hidden"><section class="form-section"><h3>Dados do fornecedor</h3><div class="material-grid"><label class="material-field">Nome / razão social<input id="nome" required maxlength="500"></label><label class="material-field"><span id="documentoFornecedorLabel">CNPJ</span><input id="cnpj" inputmode="numeric" maxlength="18"><button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="buscarCnpj">Buscar CNPJ</button><small id="cnpjStatus" role="status"></small></label><label class="material-field">E-mail<input id="email" type="email" maxlength="300"></label><label class="material-field">Telefone<input id="telefone" maxlength="100"></label><label class="material-field field-wide">Endereço<input id="endereco" maxlength="2000"></label></div></section><section class="form-section"><h3>Pagamento e disponibilidade</h3><div class="material-grid"><label class="material-field">Forma de pagamento<input id="formaPagamento" maxlength="100" placeholder="Pix, transferência, boleto"></label><label class="material-field">Prazo padrão (dias corridos)<input id="prazoPagamentoDias" type="number" min="0" max="3650" step="1"></label><label class="material-field field-wide">Condições comerciais<textarea id="condicoesPagamento" maxlength="2000" rows="3"></textarea></label></div><label class="d-flex gap-2"><input id="ativo" type="checkbox" checked> Fornecedor ativo</label></section><div class="material-actions"><p id="mensagem" role="status"></p><button id="salvarFornecedor" type="submit" class="material-button primary">Salvar fornecedor</button></div></form></div></div></div></div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     <script src="js/config.js"></script>
     <script src="js/utils.js"></script>
-    <script src="js/fornecedores.js?rev=qap-cadastro"></script>
+    <script src="js/fornecedores.js?rev=layout-cadastros"></script>
 
     <script src="js/menu-mobile.js"></script>
-    <script src="js/sidebar.js?v=20261202-qap-vendas"></script>
+    <script src="js/sidebar.js?v=qap-revisao"></script>
 
 </body>
 
