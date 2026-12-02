@@ -95,7 +95,10 @@ export async function sendEmail({
   const assunto = normalizarAssunto(subject);
   const somenteTexto = usarSomenteTexto();
 
-  const bcc = !contaUsuario && copiarAtendimento ? ccoAtendimento(to) : undefined;
+  const copiaUsuario = contaUsuario?.copiaOculta;
+  const bcc = contaUsuario
+    ? copiaUsuario && !to.split(",").some(email => email.trim().toLowerCase() === copiaUsuario) ? copiaUsuario : undefined
+    : copiarAtendimento ? ccoAtendimento(to) : undefined;
   const base = {
     from,
     ...(contaUsuario ? {replyTo:{name:contaUsuario.nome,address:contaUsuario.email}} : {}),

@@ -13,8 +13,10 @@ const identidade = {
   corPrimaria: "#111827", corSecundaria: "#e5e7eb",
 };
 
-for (const falhas of [0, 1, 2]) {
-  test(`SBA mantém identidade e não copia New Floor após ${falhas} falhas SMTP`, async (t) => {
+for (const [falhas, copiaOculta] of [
+  [0, undefined], [1, undefined], [2, undefined], [2, "controle@example.invalid"],
+] as const) {
+  test(`SBA mantém identidade e CCO ${copiaOculta ? "configurada" : "desativada"} após ${falhas} falhas SMTP`, async (t) => {
     const dir = mkdtempSync(path.join(tmpdir(), "email-sba-"));
     const arquivo = path.join(dir, "proposta.pdf");
     writeFileSync(arquivo, "%PDF-1.4\n teste");
@@ -34,14 +36,14 @@ for (const falhas of [0, 1, 2]) {
         destinatario: "cliente@example.invalid", clienteNome: "Cliente & Cia", numeroProposta: "659",
         linkDownload: "https://erp.example.invalid/propostas/659/download", caminhoPdf: arquivo,
         nomeArquivoPdf: "proposta.pdf", assunto: "SBA - proposta 659", identidade,
-        contaUsuario: {email:"luis@example.invalid",nome:"Luis",host:"smtp.example.invalid",port:465,senha:"teste"},
+        contaUsuario: {email:"luis@example.invalid",nome:"Luis",host:"smtp.example.invalid",port:465,senha:"teste",copiaOculta},
       });
       assert.equal(modo, falhas === 2 ? "link" : "anexo");
       for (const mensagem of mensagens) {
         const conteudo = String(mensagem.html || mensagem.text);
         assert.match(conteudo, /SBA/);
         assert.doesNotMatch(conteudo, /new.?floor|Pisos e Revestimentos/i);
-        assert.equal(mensagem.bcc, undefined);
+        assert.equal(mensagem.bcc, copiaOculta);
         assert.deepEqual(mensagem.from, {name:"Luis",address:"luis@example.invalid"});
         assert.deepEqual(mensagem.replyTo, mensagem.from);
         assert.equal(mensagem.to, "cliente@example.invalid");

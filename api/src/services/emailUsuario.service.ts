@@ -3,7 +3,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import nodemailer from "nodemailer";
 import prisma from "../prisma";
-export interface ContaEmailUsuario { email:string; nome:string; host:string; port:number; senha:string }
+export interface ContaEmailUsuario { email:string; nome:string; host:string; port:number; senha:string; copiaOculta?:string }
 const erro=(texto:string,statusCode=422)=>Object.assign(new Error(texto),{statusCode});
 function chave(segredo:string){if(!segredo)throw erro("Configuração de criptografia indisponível.");return crypto.createHash("sha256").update("smtp-usuario-v1:"+segredo).digest();}
 export function cifrarSmtp(dados:unknown,segredo:string){
@@ -57,17 +57,26 @@ export async function statusEmailUsuario(usuarioId:number,empresaId:number){
   return {email:u.email,nome:u.nome,configurado:false,gerenciado:true};
  }
 }
+export function copiaOcultaSba(email:string,empresaId:number,env:NodeJS.ProcessEnv=process.env){
+ const remetente=env.EMAIL_SBA_CCO_REMETENTE?.trim().toLowerCase();
+ const destino=env.EMAIL_SBA_CCO_DESTINATARIO?.trim().toLowerCase();
+ if(empresaId!==2||!remetente||email.trim().toLowerCase()!==remetente||!destino||
+  !/^[a-z0-9._%+-]+@sbaserralheria\.com\.br$/.test(remetente)||
+  !/^[a-z0-9._%+-]+@sbaserralheria\.com\.br$/.test(destino)||destino===remetente)return undefined;
+ return destino;
+}
 export async function obterContaEmailUsuario(usuarioId:number,empresaId:number):Promise<ContaEmailUsuario>{
  const u=await usuarioSba(usuarioId,empresaId);
+ const copiaOculta=copiaOcultaSba(u.email,empresaId);
  const gerenciada=contaEmailGerenciada(u,empresaId);
- if(gerenciada){await hostPublico(gerenciada.host);return gerenciada;}
+ if(gerenciada){await hostPublico(gerenciada.host);return {...gerenciada,copiaOculta};}
  // Preserva contas já autorizadas, sem exigir nova configuração ao usuário.
  const row=await prisma.emailUsuario.findFirst({where:{usuarioId,empresaId}});
  if(!row)throw erro("O envio de e-mail precisa ser habilitado pela administração da plataforma para o remetente do seu cadastro.");
  const cfg=decifrarSmtp(row.configuracaoCriptografada,process.env.JWT_SECRET||"");
  if(cfg.email!==u.email||!cfg.senha)throw erro("O remetente cadastrado precisa ser atualizado pela administração da plataforma.");
  validarContaSmtp(cfg.host,cfg.port);await hostPublico(cfg.host);
- return {...cfg,email:u.email,nome:u.nome};
+ return {...cfg,email:u.email,nome:u.nome,copiaOculta};
 }
 export async function salvarEmailUsuario(usuarioId:number,empresaId:number,body:any){
  const u=await usuarioSba(usuarioId,empresaId);const dados=validarContaSmtp(body.host,body.port);

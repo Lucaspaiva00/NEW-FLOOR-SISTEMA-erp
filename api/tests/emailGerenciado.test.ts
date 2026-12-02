@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {contaEmailGerenciada} from "../src/services/emailUsuario.service";
+import {contaEmailGerenciada,copiaOcultaSba} from "../src/services/emailUsuario.service";
 const usuario={email:"luis@sba.example.com",nome:"Luis"};
 const env={SMTP_EMPRESA_2_HOST:"smtp.example.com",SMTP_EMPRESA_2_USER:usuario.email,SMTP_EMPRESA_2_PASS:"credencial-de-teste",SMTP_EMPRESA_2_PORT:"587",SMTP_USER:"atendimento@newfloor.example.com"};
 test("Conta gerenciada usa credenciais da empresa e remetente exato do usuário",()=>{
@@ -14,4 +14,15 @@ test("Bloqueia remetente não autorizado e configuração incompleta",()=>{
  assert.throws(()=>contaEmailGerenciada({...usuario,email:"outra@example.com"},2,env),/não foi autorizado/);
  assert.throws(()=>contaEmailGerenciada(usuario,2,{...env,SMTP_EMPRESA_2_PASS:""}),/administração/);
  assert.throws(()=>contaEmailGerenciada(usuario,2,{...env,SMTP_EMPRESA_2_PORT:"25"}),/porta/);
+});
+
+test("CCO aplica apenas ao remetente SBA configurado e a um destino corporativo único",()=>{
+ const email="remetente@sbaserralheria.com.br", destino="financeiro@sbaserralheria.com.br";
+ const cfg={EMAIL_SBA_CCO_REMETENTE:email,EMAIL_SBA_CCO_DESTINATARIO:destino};
+ assert.equal(copiaOcultaSba(email.toUpperCase(),2,cfg),destino);
+ assert.equal(copiaOcultaSba(email,1,cfg),undefined);
+ assert.equal(copiaOcultaSba(email,3,cfg),undefined);
+ assert.equal(copiaOcultaSba("outro@sbaserralheria.com.br",2,cfg),undefined);
+ assert.equal(copiaOcultaSba(email,2,{}),undefined);
+ assert.equal(copiaOcultaSba(email,2,{...cfg,EMAIL_SBA_CCO_DESTINATARIO:destino+",outro@example.com"}),undefined);
 });
