@@ -16,6 +16,8 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       data: {
         empresaId,
         tipo: body.tipo,
+        ...(req.configuracaoSistema?.perfil === "QAP" && body.codigoBlingQap !== undefined
+          ? { codigoBlingQap: String(body.codigoBlingQap).trim().slice(0, 100) || null } : {}),
         nomeFantasia: body.nomeFantasia,
         razaoSocial: body.razaoSocial,
         cnpj: body.cnpj,
@@ -148,6 +150,8 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       },
       data: {
         tipo: body.tipo,
+        ...(req.configuracaoSistema?.perfil === "QAP" && body.codigoBlingQap !== undefined
+          ? { codigoBlingQap: String(body.codigoBlingQap).trim().slice(0, 100) || null } : {}),
         nomeFantasia: body.nomeFantasia,
         razaoSocial: body.razaoSocial,
         cnpj: body.cnpj,

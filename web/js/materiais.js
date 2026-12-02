@@ -129,11 +129,20 @@ $("fotos").onchange=async()=>{try{for(const file of $("fotos").files){if(fotos.l
 $("novo").onclick=novo;$("formMaterial").onsubmit=async e=>{e.preventDefault();$("salvarMaterial").disabled=true;$("salvarMaterial").textContent="Salvando…";try{const d=Object.fromEntries(keys.map(k=>[k,$(k).type==="number"?Number($(k).value):$(k).value]));if(qap)d.chassis=[...new Set($("chassisQap").value.split(/[\n;,]+/).map(normalizarChassi).filter(Boolean))];if(qap)d.alternativasQap=[...new Set($("alternativasQap").value.split(/\n+/).map(codigo=>codigo.trim()).filter(Boolean))];d.fotos=fotos;d.precos=Object.fromEntries(["vista","28","35","padrao"].map(k=>[k,{margem:Number($("margem"+k).value),valor:Number($("preco"+k).value)}]));if(qap){const valor=d.precos.padrao.valor;d.precos={padrao:{valor,margem:valor>0?(valor-d.custo)/valor*100:0,markup:d.custo>0?valor/d.custo:null}};}if(sba||qap){d.fornecedorId=Number($("fornecedorId").value)||null;}const body={...(sba?{codigoAutomatico:!$("materialId").value&&!$("codigoManual").checked}:{}),codigo:d.codigo||null,nome:d.nome,unidade:d.unidade,custo:d.custo,descricao:d.especificacao,observacoes:d.observacoes,ativo:$("ativo").checked,dadosMaterial:d};const id=$("materialId").value;const s=await api("/servicos"+(id?"/"+id:""),id?"PUT":"POST",body);$("materialId").value=s.servicoid;$("tituloFormulario").textContent="Editar material";$("mensagem").textContent="Material salvo com sucesso.";await listar();modal.hide();}catch(e){$("mensagem").textContent=e.message;}finally{$("salvarMaterial").disabled=false;$("salvarMaterial").textContent="Salvar material";}};
 window.addEventListener("configuracao-sistema",async({detail:c})=>{qap=c.perfil==="QAP";
  if(qap){
-  prepararAbasQap();
+  const identificacao = $("identificacao");
+  for (const campo of identificacao.querySelectorAll(".material-grid > *")) {
+    campo.hidden = !campo.querySelector("#codigo, #nome, #fabricante");
+  }
+  $("fabricante").closest("label").querySelector("span").textContent = "Marca";
+  identificacao.querySelector(".material-grid").append($("fabricante").closest("label"));
+  $("nome").closest("label").querySelector("span").textContent = "Descrição";
+  for (const seletor of ["#organizacao", "#fiscal", "#quantidades", ".material-side", ".price-section", ".material-note"]) {
+    document.querySelector(seletor).style.display = "none";
+  }
   $("buscaChassiQap").closest("label").hidden=false;
   $("buscaChassiQap").oninput=renderizar;
-  $("chassisQap").closest("label").hidden=false;
-  $("alternativasQap").closest("label").hidden=false;
+
+
   $("codigoFabricante").closest("label").querySelector("span").textContent="Código da peça no fabricante";
  }
  if(!c.composicaoCustos&&!qap){location.replace("perfil.html");return;}try{

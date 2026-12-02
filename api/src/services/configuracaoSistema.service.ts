@@ -8,7 +8,8 @@ export function resolverConfiguracao(valor: any) {
  if(typeof valor?.modulos?.compras!=="boolean")modulos.compras=perfil!=="QAP"&&modulos.financeiro&&modulos.fornecedores;
  const camposProposta = Object.fromEntries(["prioridade", "origem", "frete", "validadeDias"].map(k => [k, typeof valor?.camposProposta?.[k] === "boolean" ? valor.camposProposta[k] : !sba]));
  const flags = Object.fromEntries(["reformaTributaria", "selecionarDestinatario", "certificadoA1", "composicaoCustos", "ocultarEscopoVazio"].map(k => [k, typeof valor?.[k] === "boolean" ? valor[k] : sba]));
- return { perfil, modulos, camposProposta, reformaTributaria: flags.reformaTributaria, selecionarDestinatario: flags.selecionarDestinatario, certificadoA1: flags.certificadoA1, composicaoCustos: flags.composicaoCustos, ocultarEscopoVazio: flags.ocultarEscopoVazio, textoEscopo: typeof valor?.textoEscopo === "string" ? valor.textoEscopo.slice(0,10000) : sba ? TEXTO_SBA : "" };
+ const taxaQap = typeof valor?.qapDescontoPct === "number" && valor.qapDescontoPct >= 0 && valor.qapDescontoPct <= 100 ? valor.qapDescontoPct : 3;
+ return { perfil, ...(perfil === "QAP" ? {qapDescontoPct: taxaQap} : {}), modulos, camposProposta, reformaTributaria: flags.reformaTributaria, selecionarDestinatario: flags.selecionarDestinatario, certificadoA1: flags.certificadoA1, composicaoCustos: flags.composicaoCustos, ocultarEscopoVazio: flags.ocultarEscopoVazio, textoEscopo: typeof valor?.textoEscopo === "string" ? valor.textoEscopo.slice(0,10000) : sba ? TEXTO_SBA : "" };
 }
 export function prepararCampos(body: any, config: ReturnType<typeof resolverConfiguracao>) {
  const copy = { ...body };

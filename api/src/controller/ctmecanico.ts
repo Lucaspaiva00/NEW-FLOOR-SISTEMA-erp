@@ -21,7 +21,7 @@ function comissaoValida(valor: unknown) {
   return taxa;
 }
 
-export async function prepararIntermediacao(empresaId: number, valor: unknown) {
+export async function prepararIntermediacao(empresaId: number, valor: unknown, podeAjustar = true) {
   if (valor === null) return Prisma.DbNull;
   if (!valor || typeof valor !== "object" || !("id" in valor) || !("comissao" in valor)) {
     throw Error("Selecione o mecânico intermediário.");
@@ -30,7 +30,7 @@ export async function prepararIntermediacao(empresaId: number, valor: unknown) {
   if (!Number.isSafeInteger(id) || id <= 0) throw Error("Selecione um mecânico válido.");
   const mecanico = await prisma.mecanico.findFirst({ where: { id, empresaId } });
   if (!mecanico) throw Error("Mecânico não encontrado nesta empresa.");
-  return { id, nome: mecanico.nome, comissao: comissaoValida(valor.comissao) };
+  return { id, nome: mecanico.nome, comissao: podeAjustar ? comissaoValida(valor.comissao) : Number(mecanico.comissao) };
 }
 
 export async function listar(req: Request, res: Response) {
@@ -46,8 +46,8 @@ export async function salvar(req: Request, res: Response) {
     const empresaId = req.empresaId!;
     const nome = String(req.body.nome ?? "").trim();
     const cnpj = String(req.body.cnpj ?? "").replace(/\D/g, "");
-    if (!nome || cnpj.length !== 14) throw Error("Informe o nome e o CNPJ do mecânico.");
-    const data = { nome, cnpj, comissao: comissaoValida(req.body.comissao) };
+    if (!nome || (cnpj && cnpj.length !== 14)) throw Error("Informe o nome do mecânico.");
+    const data = { nome, ...(cnpj ? { cnpj } : {}), comissao: comissaoValida(req.body.comissao) };
     if (req.params.id) {
       const id = Number(req.params.id);
       if (!Number.isSafeInteger(id) || id <= 0) throw Error("Mecânico inválido.");

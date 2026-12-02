@@ -4,7 +4,7 @@ import prisma from "../prisma";
 import { cotacaoEscolhidaQap } from "../services/dadosComerciaisQap.service";
 
 const abertas = ["RASCUNHO", "PENDENTE"] as const;
-const statusCompras = ["APROVADA", "EXECUTANDO", "ENTREGUE"] as const;
+const statusCompras = ["APROVADA", "EXECUTANDO", "FATURADA", "ENTREGUE"] as const;
 const centavos = (valor: number) => new Prisma.Decimal(valor).toDecimalPlaces(2).toNumber();
 
 function dataValida(valor: unknown) {
@@ -19,6 +19,7 @@ export async function listar(req: Request, res: Response) {
   const propostas = await prisma.proposta.findMany({
     where: { empresaId: req.empresaId!, OR: [
       { status: { in: [...abertas] } },
+      { status: "APROVADA" },
       { status: { in: [...statusCompras] }, itensConferidosEm: { not: null } },
     ] },
     orderBy: { createdAt: "desc" },
@@ -28,7 +29,7 @@ export async function listar(req: Request, res: Response) {
       enviadoEmail: true, enviadoWhatsapp: true,
       itensConferidosEm: true, criadorComercialNome: true, vendedor: { select: { nome: true, empresaId: true } },
       cliente: { select: { nomeFantasia: true, razaoSocial: true, responsavel: true, telefone1: true } },
-      itens: { orderBy: [{ ordem: "asc" }, { itempropostaid: "asc" }], select: { descricao: true, codigo: true, quantidade: true, custoComercial: true, cotacoesQap: true,
+      itens: { orderBy: [{ ordem: "asc" }, { itempropostaid: "asc" }], select: { itempropostaid: true, compradoEmQap: true, descricao: true, codigo: true, quantidade: true, custoComercial: true, cotacoesQap: true,
         servico: { select: { dadosMaterial: true, empresaId: true } } } },
     },
   });
@@ -56,7 +57,7 @@ export async function listar(req: Request, res: Response) {
       const dados = item.servico?.empresaId === req.empresaId
         ? item.servico?.dadosMaterial as { codigoFabricante?: string } | null : null;
       const grupo = grupos.get(cotacao.fornecedor) || [];
-      grupo.push({ ordem, descricao: item.descricao, codigo: dados?.codigoFabricante || item.codigo,
+      grupo.push({ ordem, id: item.itempropostaid, comprado: !!item.compradoEmQap, descricao: item.descricao, codigo: dados?.codigoFabricante || item.codigo,
         quantidade: Number(item.quantidade), custo: cotacao.valor, prazo: cotacao.prazo, disponibilidade: cotacao.disponibilidade });
       grupos.set(cotacao.fornecedor, grupo);
     }
@@ -138,4 +139,43 @@ export async function ultimaCotacao(req: Request, res: Response) {
     select: { cotacoesQap: true, createdAt: true },
   });
   res.json(item);
+}
+
+export async function marcarItemComprado(req: Request, res: Response) {
+  if (!["ADMIN", "SUPER_ADMIN", "FINANCEIRO"].includes(req.usuario!.role)) {
+    res.sendStatus(403);
+    return;
+  }
+  const itemId = Number(req.params.id);
+  if (!Number.isSafeInteger(itemId) || itemId < 1 || typeof req.body.comprado !== "boolean") {
+    res.sendStatus(400);
+    return;
+  }
+  try {
+    const resultado = await prisma.itemProposta.updateMany({
+      where: { itempropostaid: itemId, proposta: { empresaId: req.empresaId!, status: "APROVADA" } },
+      data: { compradoEmQap: req.body.comprado ? new Date() : null },
+    });
+    res.sendStatus(resultado.count ? 204 : 404);
+  } catch (error) {
+    console.error(error);
+    res.sendStatus(500);
+  }
+}
+
+export async function atualizarLimiteDesconto(req: Request, res: Response) {
+  const limite = req.body.limite;
+  if (typeof limite !== "number" || !Number.isFinite(limite) || limite < 0 || limite > 100 ||
+    Math.abs(limite * 100 - Math.round(limite * 100)) > 1e-6) {
+    res.status(400).json({error: "Informe um limite entre 0% e 100%, com até duas casas decimais."});
+    return;
+  }
+  const atualizadas = await prisma.$executeRaw`
+    UPDATE "Empresa"
+    SET "configuracaoSistema" = COALESCE("configuracaoSistema", '{}'::jsonb) ||
+      jsonb_build_object('qapDescontoPct', ${limite}::numeric)
+    WHERE "empresaid" = ${req.empresaId!}
+      AND "configuracaoSistema" ->> 'perfil' = 'QAP'
+  `;
+  res.sendStatus(atualizadas ? 204 : 404);
 }

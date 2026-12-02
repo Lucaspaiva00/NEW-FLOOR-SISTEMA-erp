@@ -28,7 +28,7 @@ export function gerarHtmlQap(proposta: any, cliente: any, itens: any[], logo?: s
   </tr>`).join("");
   const dias = (vencimento: Date | null) => vencimento
     ? Math.max(0, Math.round((vencimento.getTime() - new Date(proposta.createdAt).getTime()) / 86400000)) : "—";
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Proposta QAP</title>
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Orçamento QAP</title>
 <style>
 @page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0;color:#111;font:9px Arial,sans-serif}
 header{display:flex;justify-content:space-between;align-items:center;min-height:103px;text-align:right;line-height:1.15}
@@ -48,24 +48,21 @@ footer{margin:13px 0 0;line-height:1.5}.condicoes{white-space:pre-wrap}
 <strong>${escape(empresa.nome)}</strong><br>Rua Armando Fão, Nº 8<br>13920-216 - Pedreira, SP<br>
 Telefone: ${escape(empresa.telefoneContato || "(19) 3852-4339")}<br>CNPJ: 46.934.031/0001-10
 </div></header>
-<h1>Proposta Nº ${escape(proposta.numero)}</h1>
+<h1>Orçamento Nº ${escape(proposta.numero)}</h1>
 <div>Para</div><div class="destino"><div class="dados"><strong>${escape(destinatario)}</strong>
 ${cliente.cnpj || cliente.cpf ? `<br>${cliente.cnpj ? "CNPJ" : "CPF"}: ${escape(cliente.cnpj || cliente.cpf)}` : ""}
 ${endereco ? `<br>${escape(endereco)}` : ""}${local ? `<br>${escape(local)}` : ""}${contato ? `<br>${escape(contato)}` : ""}
-</div><table><tbody><tr><th>Número da proposta</th><td>${escape(proposta.numero)}</td></tr>
-<tr><th>Data</th><td>${data(proposta.createdAt)}</td></tr></tbody></table></div>
+</div><table><tbody><tr><th>Número do orçamento</th><td>${escape(proposta.numero)}</td></tr>
+<tr><th>Data</th><td>${data(proposta.createdAt)}</td></tr><tr><th>Validade</th><td>3 dias</td></tr></tbody></table></div>
 ${vendedor ? `<p>Vendedor(a): <strong>${escape(vendedor)}</strong></p>` : ""}
-<h2>Itens da proposta comercial</h2>
-<table class="itens"><thead><tr><th>Descrição do produto/serviço</th><th>Un</th><th>Qtd.</th><th>Preço un.</th><th>Preço total</th></tr></thead><tbody>${linhas}</tbody></table>
-<table class="total"><thead><tr><th>Nº de itens</th><th>Soma das Qtdes</th><th>Total outros itens</th><th>Total dos itens</th><th>Frete</th><th>Total da proposta</th></tr></thead>
+<h2>Itens do orçamento</h2>
+<table class="itens"><thead><tr><th>Descrição do produto</th><th>Un</th><th>Qtd.</th><th>Preço un.</th><th>Preço total</th></tr></thead><tbody>${linhas}</tbody></table>
+<table class="total"><thead><tr><th>Nº de itens</th><th>Soma das Qtdes</th><th>Total outros itens</th><th>Total dos itens</th><th>Frete</th><th>Total do orçamento</th></tr></thead>
 <tbody><tr><td>${itens.length}</td><td>${numero(qtd)}</td><td>${numero(0)}</td><td>${numero(subtotal)}</td><td>${numero(frete)}</td><td>${numero(total)}</td></tr></tbody></table>
 <h2>Condições comerciais</h2>
 ${parcelas.length ? `<table class="parcelas"><thead><tr><th>Dias</th><th>Data</th><th>Valor</th><th>Obs.</th></tr></thead><tbody>
 ${parcelas.map(p => `<tr><td>${dias(p.vencimento)}</td><td>${data(p.vencimento)}</td><td>${numero(p.valor)}</td><td></td></tr>`).join("")}</tbody></table>` : ""}
 <div class="condicoes">${escape([proposta.formaPagamento, proposta.condicoesPagamento].filter(Boolean).join("\n") || (parcelas.length ? "" : "A combinar"))}</div>
-${proposta.transportadorQap ? `<h2>Transportador</h2><table class="transporte"><tbody>
-<tr><th>Nome</th><td>${escape(proposta.transportadorQap.nome)}</td></tr>
-<tr><th>Frete por conta</th><td>${escape(({ CIF: "Contratação do Frete por conta do Remetente (CIF)", FOB: "Contratação do Frete por conta do Destinatário (FOB)" } as Record<string, string>)[proposta.transportadorQap.fretePorConta] || proposta.transportadorQap.fretePorConta)}</td></tr>
-<tr><th>Qtd. volumes</th><td>${escape(proposta.transportadorQap.volumes)}</td></tr></tbody></table>` : ""}
+${proposta.localEntregaQap ? `<p>Local de entrega: ${escape(proposta.localEntregaQap)}</p>` : ""}
 <footer>Atenciosamente,<br>Departamento de vendas</footer></body></html>`;
 }

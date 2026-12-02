@@ -173,6 +173,8 @@ routes.route("/propostas/dashboard").get(auth, proposta.dashboard);
 routes.get("/dashboard/qap", auth, mecanico.apenasQap, dashboardQap);
 routes.get("/qap/relatorio-vendas", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN", "FINANCEIRO"]), relatorioQap.vendas);
 routes.get("/propostas/qap/operacao", auth, mecanico.apenasQap, operacaoQap.listar);
+routes.patch("/propostas/qap/limite-desconto", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN"]), operacaoQap.atualizarLimiteDesconto);
+routes.patch("/propostas/qap/compras/item/:id", auth, mecanico.apenasQap, operacaoQap.marcarItemComprado);
 routes.patch("/propostas/qap/operacao/:id", auth, mecanico.apenasQap, operacaoQap.atualizar);
 routes.get("/servicos/qap/ultima-cotacao/:id", auth, mecanico.apenasQap, operacaoQap.ultimaCotacao);
 

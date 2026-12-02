@@ -365,6 +365,7 @@ function aplicarPerfilEmpresa(c) {
  const menu=document.querySelector('.menu');
  if(c.perfil==='QAP' && menu) {
   const propostas = menu.querySelector('a[href="propostas.html"]');
+  if (propostas) propostas.textContent = "Orçamentos";
   if (propostas && !menu.querySelector('a[href="relatorio-vendas-qap.html"]') &&
       ['ADMIN', 'SUPER_ADMIN', 'FINANCEIRO'].includes(papelUsuarioLogado())) {
    const link = document.createElement('a');

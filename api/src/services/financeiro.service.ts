@@ -3,7 +3,7 @@ import { metadataFaturamentoExterno } from "./faturamentoExterno.service";
 import { Prisma, StatusProposta } from "@prisma/client";
 import prisma from "../prisma";
 
-const etapasFinanceirasQap: StatusProposta[] = ["APROVADA", "EXECUTANDO", "ENTREGUE"];
+const etapasFinanceirasQap: StatusProposta[] = ["APROVADA", "EXECUTANDO", "FATURADA", "ENTREGUE"];
 
 export function propostaGeraRecebivel(status: StatusProposta, qap: boolean) {
   return qap ? etapasFinanceirasQap.includes(status) : status === "FATURADA";

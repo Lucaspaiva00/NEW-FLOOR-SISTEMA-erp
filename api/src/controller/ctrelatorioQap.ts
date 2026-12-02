@@ -7,7 +7,7 @@ export async function vendas(req: Request, res: Response) {
   try {
     const empresaId = req.empresaId!;
     const propostas = await prisma.proposta.findMany({
-      where: { empresaId, status: { in: ["APROVADA", "EXECUTANDO", "ENTREGUE"] } },
+      where: { empresaId, status: { in: ["APROVADA", "EXECUTANDO", "FATURADA", "ENTREGUE"] } },
       orderBy: [{ dataAprovacao: "desc" }, { propostaid: "desc" }],
       select: {
         numero: true, titulo: true, dataAprovacao: true, createdAt: true, status: true, subtotal: true, frete: true,

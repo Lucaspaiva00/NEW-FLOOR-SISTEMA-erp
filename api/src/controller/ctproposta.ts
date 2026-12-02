@@ -1,3 +1,4 @@
+import { validarDescontoQap } from "../services/descontoQap.service";
 import { cotacaoEscolhidaQap, normalizarCotacoesQap, normalizarTransportadorQap } from "../services/dadosComerciaisQap.service";
 import {contatosCliente,destinatariosCliente} from "../services/clienteContatos.service";
 import {enviarOriginalJose} from "./ctpropostaPdfJose";
@@ -13,6 +14,10 @@ import { prepararIntermediacao } from "./ctmecanico";
 async function prepararBody(req: Request, res: Response): Promise<any> {
  const config=req.configuracaoSistema || resolverConfiguracao(null);
  const body=prepararCampos(req.body,config);
+ if (config.perfil !== "QAP" && ["APROVADA_FINANCEIRO", "ENVIADA_CLIENTE"].includes(body.status)) {
+   res.status(400).json({error:"Status indisponível para esta empresa."});
+   return null;
+ }
  if(config.perfil!=="SBA")delete body.emailsDestinatarios;
  if(!config.selecionarDestinatario) {delete body.contatoDestinatario; if(req.empresaId!==1)delete body.emailDestinatario;}
  if(!config.composicaoCustos) {delete body.composicaoCustos;delete body.prazoEntrega;}
@@ -30,7 +35,7 @@ async function prepararBody(req: Request, res: Response): Promise<any> {
      });
      if (!vendedor) throw Error("Selecione um vendedor cadastrado nesta empresa.");
    }
-   if ("intermediacaoMecanico" in body) body.intermediacaoMecanico = await prepararIntermediacao(req.empresaId!, body.intermediacaoMecanico);
+   if ("intermediacaoMecanico" in body) body.intermediacaoMecanico = await prepararIntermediacao(req.empresaId!, body.intermediacaoMecanico, ["ADMIN", "SUPER_ADMIN"].includes(req.usuario!.role));
    if ("transportadorQap" in body) body.transportadorQap = normalizarTransportadorQap(body.transportadorQap);
    if (Array.isArray(body.itens)) for (const item of body.itens) {
      delete item.detalhes;
@@ -283,17 +288,20 @@ export const create = async (req: Request, res: Response): Promise<void> => {
     const body = await prepararBody(req, res);
     if (!body) return;
     if (req.configuracaoSistema?.perfil === "QAP" && body.status === "EXECUTANDO") { res.status(409).json({error:"Aprove a proposta antes de liberar a compra."}); return; }
+    if (req.configuracaoSistema?.perfil === "QAP") body.status = "PENDENTE";
     if(body.status==="ENTREGUE"){res.status(409).json({error:"Crie a proposta antes de revisar os itens e confirmar a entrega."});return;}
     if(body.status==="FATURADA"){res.status(409).json({error:"Para faturar, selecione emissão pelo ERP ou faturamento externo em uma proposta já cadastrada."});return;}
 
     const criadorComercialNome = await buscarCriadorComercial(req);
     const qap = req.configuracaoSistema?.perfil === "QAP";
+    const adminQap = ["ADMIN", "SUPER_ADMIN"].includes(req.usuario!.role);
     if (qap) {
       if (!body.clienteId) { res.status(400).json({error:"Selecione o cliente."}); return; }
-      await precificarItensQap(prisma, req.empresaId!, body.itens, body.intermediacaoMecanico);
+      await precificarItensQap(prisma, req.empresaId!, body.itens, body.intermediacaoMecanico, undefined, adminQap, req.configuracaoSistema?.qapDescontoPct);
     }
     const numeroAutomatico = await gerarNumeroAutomaticoProposta(req.empresaId as number);
 
+    const descontoQap = qap ? validarDescontoQap(body.itens, body.descontoTotalQap, body.justificativaDescontoQap, adminQap, req.configuracaoSistema?.qapDescontoPct) : undefined;
     const subtotal = body.composicaoCustos?.versao===2 ? body.composicaoCustos.preco : (body.itens || []).reduce(
       (total: number, item: any) => total + Number(item.subtotal || 0),
       0,
@@ -308,6 +316,8 @@ export const create = async (req: Request, res: Response): Promise<void> => {
 
         numero: numeroAutomatico,
         criadorComercialNome,
+        ...descontoQap,
+        ...(qap ? { localEntregaQap: String(body.localEntregaQap ?? "").trim().slice(0, 300) || null } : {}),
 
         contatoDestinatario: body.contatoDestinatario || null,
         emailsDestinatarios: body.emailsDestinatarios,
@@ -339,7 +349,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
 
         prioridade: body.prioridade || null,
 
-        subtotal,
+        subtotal: subtotal - (descontoQap?.descontoTotalQap ?? 0),
 
         frete: body.frete ? Number(body.frete) : null,
 
@@ -348,14 +358,14 @@ export const create = async (req: Request, res: Response): Promise<void> => {
         condicoesPagamento: body.condicoesPagamento || null,
         planoRecebimento: body.planoRecebimento || Prisma.DbNull,
 
-        validadeDias: body.validadeDias ? Number(body.validadeDias) : null,
+        validadeDias: qap ? 3 : body.validadeDias ? Number(body.validadeDias) : null,
 
-        dataValidade: body.dataValidade ? new Date(body.dataValidade) : null,
+        dataValidade: qap ? new Date(Date.now() + 3 * 86400000) : body.dataValidade ? new Date(body.dataValidade) : null,
 
-        dataAprovacao: body.dataAprovacao ? new Date(body.dataAprovacao)
+        dataAprovacao: !qap && body.dataAprovacao ? new Date(body.dataAprovacao)
           : qap && propostaGeraRecebivel(body.status, true) ? new Date() : null,
 
-        dataRecusa: body.dataRecusa ? new Date(body.dataRecusa) : null,
+        dataRecusa: !qap && body.dataRecusa ? new Date(body.dataRecusa) : null,
 
         motivoRecusa: body.motivoRecusa || null,
 
@@ -476,7 +486,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       await tx.$queryRaw`SELECT "propostaid" FROM "Proposta" WHERE "propostaid"=${Number(id)} AND "empresaId"=${req.empresaId as number} FOR UPDATE`;
       const propostaAtual=await tx.proposta.findFirst({where:{propostaid:Number(id),empresaId:req.empresaId as number}});
       if(!propostaAtual)throw new Error("Proposta não encontrada");
-    if (body.status === "FATURADA" && propostaAtual.status !== "FATURADA") {
+    if (req.configuracaoSistema?.perfil !== "QAP" && body.status === "FATURADA" && propostaAtual.status !== "FATURADA") {
       throw Error("Escolha faturamento externo ou emita a nota pelo módulo Fiscal. A transição direta para Faturada não é permitida.");
     }
     const metaExterno=metadataFaturamentoExterno(propostaAtual.planoRecebimento);
@@ -497,7 +507,19 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       throw Error("Aprove a proposta e confirme os fornecedores antes de liberar a compra.");
     }
     if (body.status === "ENTREGUE" && !qap) throw Error("Etapa disponível apenas para a QAP.");
-    if (qap && body.status === "FATURADA") throw Error("Use a etapa Entregue para o fluxo comercial da QAP.");
+    const mudouEtapaQap = qap && body.status && body.status !== propostaAtual.status;
+    const numeroNotaQap = String(body.numeroNotaQap ?? propostaAtual.numeroNotaQap ?? "").trim().slice(0, 44);
+    if (qap && (body.status ?? propostaAtual.status) === "FATURADA" && !numeroNotaQap) throw Error("Informe o número da nota fiscal.");
+    if (mudouEtapaQap && body.status === "RECUSADA" && !String(body.motivoRecusa ?? "").trim()) throw Error("Informe o motivo da reprovação.");
+    if (mudouEtapaQap && body.status === "APROVADA_FINANCEIRO" && !["ADMIN", "SUPER_ADMIN", "FINANCEIRO"].includes(req.usuario!.role)) {
+      throw Error("A aprovação financeira deve ser registrada pelo financeiro ou pelo administrador.");
+    }
+    if (mudouEtapaQap && body.status === "ENVIADA_CLIENTE" &&
+      /boleto/i.test(body.formaPagamento ?? propostaAtual.formaPagamento ?? "") &&
+      propostaAtual.status !== "APROVADA_FINANCEIRO") throw Error("O financeiro precisa liberar a venda no boleto antes do envio.");
+    if (mudouEtapaQap && body.status === "FATURADA" && propostaAtual.status !== "EXECUTANDO") {
+      throw Error("Confirme a compra dos itens antes de informar a nota fiscal.");
+    }
     if (qap && (body.status === "ENTREGUE" && propostaAtual.status !== "ENTREGUE"
       || temItensNoBody && (body.status ?? propostaAtual.status) === "ENTREGUE") && !conferirItens) {
       throw Error("Revise e confirme os itens antes de marcar a proposta como entregue.");
@@ -524,11 +546,14 @@ export const update = async (req: Request, res: Response): Promise<void> => {
     if (qap && body.intermediacaoMecanico !== undefined && !temItensNoBody) {
       throw Error("Envie os itens ao alterar a comissão do mecânico.");
     }
+    const adminQap = ["ADMIN", "SUPER_ADMIN"].includes(req.usuario!.role);
     if (qap && temItensNoBody) {
       await precificarItensQap(tx, req.empresaId!, body.itens,
         body.intermediacaoMecanico === undefined ? propostaAtual.intermediacaoMecanico : body.intermediacaoMecanico,
-        propostaAtual.propostaid);
+        propostaAtual.propostaid, adminQap, req.configuracaoSistema?.qapDescontoPct);
     }
+    const descontoQap = qap && temItensNoBody ? validarDescontoQap(body.itens, body.descontoTotalQap ?? propostaAtual.descontoTotalQap,
+      body.justificativaDescontoQap ?? propostaAtual.justificativaDescontoQap, adminQap, req.configuracaoSistema?.qapDescontoPct) : undefined;
     if (conferirItens && (body.status ?? propostaAtual.status) !== "ENTREGUE") {
       if (!["APROVADA", "EXECUTANDO"].includes(body.status ?? propostaAtual.status)) {
         throw Error("A proposta precisa estar aprovada para liberar os itens para compras.");
@@ -537,7 +562,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
         throw Error("Escolha um fornecedor em todos os itens antes de liberar para compras.");
       }
     }
-    const itensAnteriores = qap && temItensNoBody && propostaAtual.itensConferidosEm
+    const itensAnteriores = qap && temItensNoBody
       ? await tx.itemProposta.findMany({ where: { propostaId: propostaAtual.propostaid }, orderBy: [{ ordem: "asc" }, { itempropostaid: "asc" }] })
       : [];
     const compararItens = (itens: any[]) => JSON.stringify(itens.map(item => {
@@ -571,6 +596,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
 
       data: {
         numero: body.numero ?? propostaAtual.numero,
+        ...descontoQap,
         ...(qap && temItensNoBody ? {
           itensConferidosEm: conferirItens ? new Date() : mudouCompra ? null : propostaAtual.itensConferidosEm,
           custosRealizadosQap: mudouCompra ? Prisma.DbNull : undefined,
@@ -585,6 +611,10 @@ export const update = async (req: Request, res: Response): Promise<void> => {
         prazoEntrega: body.prazoEntrega,
         titulo: body.titulo ?? propostaAtual.titulo,
 
+        ...(qap ? {
+          localEntregaQap: "localEntregaQap" in body ? String(body.localEntregaQap ?? "").trim().slice(0, 300) || null : undefined,
+          numeroNotaQap: numeroNotaQap || null,
+        } : {}),
         subtitulo: body.subtitulo ?? propostaAtual.subtitulo,
 
         tipoProposta: body.tipoProposta ?? propostaAtual.tipoProposta,
@@ -630,7 +660,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
 
         prioridade: "prioridade" in body ? body.prioridade : propostaAtual.prioridade,
 
-        subtotal: temItensNoBody ? subtotal : propostaAtual.subtotal,
+        subtotal: temItensNoBody ? subtotal - (descontoQap?.descontoTotalQap ?? 0) : propostaAtual.subtotal,
 
         frete:
           body.frete !== undefined ? Number(body.frete) : propostaAtual.frete,
@@ -641,18 +671,18 @@ export const update = async (req: Request, res: Response): Promise<void> => {
           body.condicoesPagamento ?? propostaAtual.condicoesPagamento,
         ...("planoRecebimento" in body ? {planoRecebimento:body.planoRecebimento || Prisma.DbNull}:{}),
 
-        validadeDias:
+        validadeDias: qap ? 3 :
           body.validadeDias !== undefined
             ? body.validadeDias == null ? null : Number(body.validadeDias)
             : propostaAtual.validadeDias,
 
-        dataValidade: "dataValidade" in body ? body.dataValidade ? new Date(body.dataValidade) : null : propostaAtual.dataValidade,
+        dataValidade: qap ? new Date(propostaAtual.createdAt.getTime() + 3 * 86400000) : "dataValidade" in body ? body.dataValidade ? new Date(body.dataValidade) : null : propostaAtual.dataValidade,
 
-        dataAprovacao: body.dataAprovacao
+        dataAprovacao: qap ? (mudouEtapaQap && body.status === "APROVADA" ? new Date() : propostaAtual.dataAprovacao) : body.dataAprovacao
           ? new Date(body.dataAprovacao)
-          : propostaAtual.dataAprovacao ?? (qap && propostaGeraRecebivel(body.status ?? propostaAtual.status, true) ? new Date() : null),
+          : propostaAtual.dataAprovacao,
 
-        dataRecusa: body.dataRecusa
+        dataRecusa: qap ? (mudouEtapaQap && body.status === "RECUSADA" ? new Date() : propostaAtual.dataRecusa) : body.dataRecusa
           ? new Date(body.dataRecusa)
           : propostaAtual.dataRecusa,
 
@@ -721,6 +751,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
                   observacoes: item.observacoes || null,
 
                   servicoId: item.servicoId ? Number(item.servicoId) : null,
+                  compradoEmQap: qap && !mudouCompra ? itensAnteriores.find(anterior => anterior.itempropostaid === Number(item.itempropostaid))?.compradoEmQap : undefined,
                   custoComercial: qap ? item.custoComercial : undefined,
                   precoBaseComercial: qap ? item.precoBaseComercial : undefined,
                   cotacoesQap: qap ? item.cotacoesQap : undefined,

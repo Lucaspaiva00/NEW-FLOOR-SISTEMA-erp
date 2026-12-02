@@ -1,6 +1,18 @@
 (() => {
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  let listaFornecedores;
+  function carregarFornecedores() {
+    if (listaFornecedores) return;
+    listaFornecedores = document.createElement("datalist");
+    listaFornecedores.id = "qapFornecedoresCotados";
+    document.body.append(listaFornecedores);
+    fetch(API_URL + "/fornecedores", {headers: {Authorization: `Bearer ${token}`}})
+      .then(res => res.ok ? res.json() : [])
+      .then(dados => listaFornecedores.replaceChildren(...dados.filter(f => f.ativo).map(f => new Option(f.nome))))
+      .catch(() => {});
+  }
   function montarCotacoes(item, cotacoes) {
+    carregarFornecedores();
     const painel = document.createElement('details');
     painel.className = 'col-12 mb-3 qap-cotacoes border rounded p-3 bg-light';
     painel.open = !cotacoes?.some(cotacao => cotacao.selecionada);
@@ -8,7 +20,7 @@
       <summary class="fw-semibold">Cotações de fornecedores <small class="qap-fornecedor-escolhido ms-2 fw-normal"></small></summary>
       <div class="qap-linhas-cotacao mt-2"></div>
       <button type="button" class="btn btn-outline-secondary btn-sm qap-adicionar-cotacao">Adicionar cotação</button>
-      <small class="qap-menor-cotacao ms-2" aria-live="polite"></small>`;
+      <small class="qap-menor-cotacao ms-2" aria-live="polite"></small> <a href="fornecedores.html" target="_blank" rel="noopener">Cadastrar fornecedor</a>`;
     const lista = painel.querySelector('.qap-linhas-cotacao');
     const adicionar = painel.querySelector('.qap-adicionar-cotacao');
     const atualizar = () => {
@@ -27,7 +39,7 @@
       const linha = document.createElement('div');
       linha.className = 'qap-linha-cotacao d-flex flex-wrap gap-2 align-items-end mb-2 p-2 border rounded bg-white';
       linha.innerHTML = `
-        <label>Fornecedor<input type="text" class="form-control" maxlength="200" required></label>
+        <label>Fornecedor<input type="text" class="form-control" list="qapFornecedoresCotados" maxlength="200" required></label>
         <label>Custo unitário<input type="number" class="form-control" min=".01" max="99999999.99" step=".01" required></label>
         <label>Prazo em dias<input type="number" class="form-control" min="0" max="3650" step="1"></label>
         <label>Disponibilidade<input type="text" class="form-control" maxlength="120" placeholder="Ex.: pronta entrega"></label>

@@ -23,7 +23,7 @@
     lista.replaceChildren();
     for (const mecanico of mecanicos) {
       const linha = lista.insertRow();
-      for (const valor of [mecanico.nome, mecanico.cnpj, `${Number(mecanico.comissao).toLocaleString('pt-BR')}%`]) {
+      for (const valor of [mecanico.nome, `${Number(mecanico.comissao).toLocaleString('pt-BR')}%`]) {
         linha.insertCell().textContent = valor;
       }
       const acoes = linha.insertCell();
@@ -34,7 +34,7 @@
         botao.textContent = 'Editar';
         botao.onclick = () => {
           editando = mecanico.id;
-          for (const campo of ['nome', 'cnpj', 'comissao']) form.elements[campo].value = mecanico[campo];
+          for (const campo of ['nome', 'comissao']) form.elements[campo].value = mecanico[campo];
           form.elements.nome.focus();
         };
         acoes.append(botao);

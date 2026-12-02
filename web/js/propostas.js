@@ -126,6 +126,7 @@ async function carregarClientes() {
       clienteSelect.innerHTML += option;
       editarClienteSelect.innerHTML += option;
     });
+    if (perfilComercialQap() && document.getElementById("qapCodigo")) preencherCodigoClienteQap(clienteSelect, "");
   } catch (error) {
     console.log(error);
     alert("Erro ao carregar clientes.");
@@ -546,6 +547,7 @@ function atualizarResumoColunas(lista) {
     ESPECIAIS: "colunaEspeciais",
     FATURADA: "colunaFaturada",
     ENTREGUE: "colunaFaturada",
+    ...(perfilComercialQap() ? COLUNAS_ORCAMENTO_QAP : {}),
   };
   const ids = [...new Set([
     ...Object.values(colunasPorStatus),
@@ -613,7 +615,7 @@ function criarCardProposta(proposta) {
             data-coluna-kanban-id="${proposta.colunaKanbanId || ""}"
         >
             <div class="proposal-card-top">
-                <span class="proposal-number">Proposta Nº ${textoSeguro(proposta.numero)}</span>
+                <span class="proposal-number">${perfilComercialQap() ? "Orçamento" : "Proposta"} Nº ${textoSeguro(proposta.numero)}</span>
                 <div class="dropdown proposal-card-menu">
                     <button
                         type="button"
@@ -776,6 +778,8 @@ function renderizarKanban(lista) {
     faturada: "",
   };
 
+  const etapasQap = perfilComercialQap() ? COLUNAS_ORCAMENTO_QAP : {};
+  const cardsQap = Object.fromEntries(Object.keys(etapasQap).map(etapa => [etapa, ""]));
   const htmlPorColunaPersonalizada = {};
   colunasPersonalizadas.forEach((c) => {
     htmlPorColunaPersonalizada[c.colunakanbanid] = "";
@@ -796,6 +800,7 @@ function renderizarKanban(lista) {
       return;
     }
 
+    if (Object.hasOwn(cardsQap, proposta.status)) { cardsQap[proposta.status] += card; return; }
     if (proposta.status === "PENDENTE" || proposta.status === "RASCUNHO") {
       htmlPorColuna.pendente += card;
       return;
@@ -821,6 +826,7 @@ function renderizarKanban(lista) {
     }
   });
 
+  for (const [etapa, id] of Object.entries(etapasQap)) { const coluna = document.getElementById(id); if (coluna) coluna.innerHTML = cardsQap[etapa]; }
   colunaPendente.innerHTML = htmlPorColuna.pendente;
   colunaAprovada.innerHTML = htmlPorColuna.aprovada;
   colunaExecutando.innerHTML = htmlPorColuna.executando;
@@ -897,7 +903,7 @@ function iniciarSortableKanban() {
 
         if (!propostaId) return;
 
-        if ((novoStatus === "ENTREGUE" || (perfilComercialQap() && novoStatus === "EXECUTANDO")) && statusAnterior !== novoStatus) {
+        if ((novoStatus === "ENTREGUE" || (perfilComercialQap() && ["EXECUTANDO", "RECUSADA", "FATURADA"].includes(novoStatus))) && statusAnterior !== novoStatus) {
           renderizarKanban(obterListaFiltrada());
           await abrirModalProposta(propostaId, false, novoStatus);
           return;
@@ -1043,6 +1049,7 @@ function montarOptionsServicos(servicoSelecionado = "") {
             <option
                 value="${servico.servicoid}"
                 data-codigo="${textoSeguro(servico.codigo || "")}"
+                data-marca="${textoSeguro(servico.dadosMaterial?.fabricante || "")}"
                 data-nome="${textoSeguro(servico.nome || "")}"
                 data-descricao="${textoSeguro(servico.descricao || servico.nome || "")}"
                 data-unidade="${textoSeguro(servico.unidade || "UN")}"
@@ -1346,6 +1353,8 @@ function preencherItemComServico(select) {
   if (!option) return;
 
   item.querySelector(".item-codigo").value = option.dataset.codigo || "";
+  const marca = item.querySelector(".qap-marca-item");
+  if (marca) marca.value = option.dataset.marca || "";
 
   const servico = servicos.find(
     (s) => Number(s.servicoid) === Number(select.value),
@@ -1379,14 +1388,20 @@ function preencherItemComServico(select) {
 
 function definirBaseItemQap(item, produto, salvo) {
   const custo = Number((salvo?.cotacoesQap?.some(c => c.selecionada) ? produto?.custo : salvo?.custoComercial) ?? produto?.custo ?? 0);
-  const precoCatalogo = Number(produto?.dadosMaterial?.precos?.padrao?.valor || 0);
-  const base = Number(salvo?.precoBaseComercial ?? (precoCatalogo || calcularValorUnitarioServico(produto)));
+  const base = salvo?.precoBaseComercial;
   item.dataset.custoComercial = String(custo);
-  item.dataset.precoBaseComercial = String(base);
+  item.dataset.precoBaseComercial = base == null ? "" : String(base);
 }
 
 function prepararPrecoItemQap(item, salvo) {
   if (!perfilComercialQap()) return;
+  const codigo = item.querySelector(".item-codigo");
+  const marca = document.createElement("label");
+  marca.className = "col-md-3 mb-3";
+  marca.innerHTML = '<span>Marca</span><input class="form-control premium-input-light qap-marca-item" readonly>';
+  codigo.parentElement.after(marca);
+  marca.querySelector("input").value = item.querySelector(".servico-select").selectedOptions[0]?.dataset.marca || "";
+  codigo.readOnly = true;
   item.querySelector(".item-valor").readOnly = true;
   item.querySelector(".item-subtotal").readOnly = true;
   const resumo = document.createElement("p");
@@ -1408,8 +1423,9 @@ function taxaMecanicoItemQap(item) {
 }
 
 function recalcularPrecoItemQap(item) {
-  const base = Number(item.dataset.precoBaseComercial || 0);
-  item.querySelector(".item-valor").value = (base / (1 - taxaMecanicoItemQap(item))).toFixed(2);
+  const custo = custoUnitarioItemQap(item);
+  const base = Number(item.dataset.precoBaseComercial || (custo * markupOrcamentoQap(custo)).toFixed(2));
+  item.querySelector(".item-valor").value = (base * (1 + taxaMecanicoItemQap(item))).toFixed(2);
   calcularSubtotalItem(item);
 }
 
@@ -1425,7 +1441,7 @@ document.addEventListener("qap-comissao-alterada", event => {
 
 document.getElementById("btnAdicionarServico").addEventListener("click", () => {
   if (servicos.length === 0) {
-    alert("Cadastre um serviço antes de criar uma proposta.");
+    alert(perfilComercialQap() ? "Cadastre um produto antes de criar um orçamento." : "Cadastre um serviço antes de criar uma proposta.");
     return;
   }
 
@@ -1482,16 +1498,19 @@ function calcularSubtotalItem(item) {
   }
   if (perfilComercialQap()) {
     const campo = item.querySelector(".item-desconto");
-    const limite = Math.floor((quantidade * valorUnitario * 3 + 1e-8)) / 100;
-    campo.max = limite.toFixed(2);
-    campo.setCustomValidity(desconto > limite ? "Desconto máximo de 3% do item." : "");
+    const taxa = window.__configuracaoSistema?.qapDescontoPct ?? 3;
+    const limite = Math.floor(quantidade * valorUnitario * taxa + 1e-8) / 100;
+    const admin = ["ADMIN", "SUPER_ADMIN"].includes(usuarioLogado?.usuario?.role || usuarioLogado?.role);
+    if (admin) campo.removeAttribute("max");
+    else campo.max = limite.toFixed(2);
+    campo.setCustomValidity(!admin && desconto > limite ? `Desconto máximo de ${taxa}% do item.` : "");
     let aviso = campo.parentElement.querySelector(".qap-limite-desconto");
     if (!aviso) {
       aviso = document.createElement("small");
       aviso.className = "qap-limite-desconto";
       campo.after(aviso);
     }
-    aviso.textContent = `Máximo 3% · ${moeda(limite)}`;
+    aviso.textContent = admin ? `Limite da equipe: ${taxa}%` : `Máximo ${taxa}% · ${moeda(limite)}`;
     item.querySelector(".item-detalhes")?.parentElement.setAttribute("hidden", "");
   }
   const resumo = item.querySelector(".qap-resumo-item");
@@ -1535,6 +1554,7 @@ function atualizarResumoQap(form) {
     subtotal += valor;
     custo += custoItem;
   }
+  subtotal -= Math.round(descontoOrcamentoQap(editando ? "Editar" : "").descontoTotalQap * 100);
   if (total) total.textContent = moeda((subtotal + frete) / 100);
   if (markup) markup.textContent = incompleto ? "—" : formatarMarkupQap(subtotal, custo);
 }
@@ -1793,7 +1813,8 @@ function montarBodyNovaProposta() {
   const observacoes = montarObservacoesBody("nova");
 
   return {
-    titulo: pegarValor("titulo"),
+    titulo: perfilComercialQap() ? (clientes.find(c => Number(c.clienteid) === Number(pegarValor("clienteId")))?.nomeFantasia || "Orçamento") : pegarValor("titulo"),
+    ...(perfilComercialQap() ? {localEntregaQap: pegarValor("qapEntrega"), ...descontoOrcamentoQap()} : {}),
 
     subtitulo: pegarValor("subtitulo"),
 
@@ -1912,7 +1933,7 @@ formNovaProposta.addEventListener("submit", async (e) => {
     if (perfilComercialQap()) atualizarResumoQap(formNovaProposta);
     else valorTotal.innerText = moeda(0);
 
-    toastSucesso("Proposta criada com sucesso");
+    toastSucesso(perfilComercialQap() ? "Orçamento criado com sucesso" : "Proposta criada com sucesso");
 
     await carregarPropostas();
   } catch (error) {
@@ -1971,14 +1992,15 @@ async function abrirModalProposta(id, gerenciar = false, revisarEntrega = false)
       "editarObservacoes",
       resolverObservacaoParaTipo("editar", tipoProposta),
     );
-    preencherCampo("editarStatus", revisarEntrega || proposta.status);
+    preencherCampo("editarStatus", revisarEntrega || (perfilComercialQap() && proposta.status === "RASCUNHO" ? "PENDENTE" : proposta.status));
     propostaEmConferencia = proposta;
+    if (perfilComercialQap()) preencherDadosOrcamentoQap(proposta);
     const avisoConferencia = document.getElementById("qapAvisoConferencia");
     avisoConferencia.hidden = !perfilComercialQap();
     avisoConferencia.textContent = revisarEntrega === "EXECUTANDO"
-      ? "Confira as quantidades e escolha o fornecedor de cada peça antes de aprovar para compra."
-      : revisarEntrega
-      ? "Confira a lista abaixo. Adicione ou remova itens antes de salvar a entrega."
+      ? "Confira os itens e os fornecedores antes de confirmar a compra."
+      : revisarEntrega === "ENTREGUE"
+      ? "Confira a lista abaixo antes de salvar a entrega."
       : proposta.itensConferidosEm ? "Itens conferidos para compras." : "Aguardando conferência dos itens para compras.";
     preencherCampo("editarColunaPersonalizada", proposta.colunaKanbanId || "");
     preencherCampo("editarPrioridade", proposta.prioridade);
@@ -2071,6 +2093,7 @@ function montarBodyEditarProposta() {
     observacoesInternas: pegarValor("editarObservacoesInternas"),
 
     status: pegarValor("editarStatus"),
+    ...(perfilComercialQap() ? {localEntregaQap: pegarValor("qapEntregaEditar"), numeroNotaQap: pegarValor("qapNotaEditar"), ...descontoOrcamentoQap("Editar")} : {}),
 
     colunaKanbanId: pegarValor("editarColunaPersonalizada") || null,
 
@@ -2134,7 +2157,7 @@ formEditarProposta.addEventListener("submit", async (e) => {
     const body = montarBodyEditarProposta();
     if(window.__composicaoPropostaEmEdicao)body.composicaoCustos=window.__composicaoPropostaEmEdicao;
     if (!body.itens || body.itens.length === 0) {
-      alert("Adicione pelo menos um item na proposta antes de salvar.");
+      alert(perfilComercialQap() ? "Adicione pelo menos um produto ao orçamento." : "Adicione pelo menos um item na proposta antes de salvar.");
       return;
     }
 
@@ -2165,7 +2188,7 @@ formEditarProposta.addEventListener("submit", async (e) => {
       (p) => Number(p.propostaid) === Number(id),
     );
     const vaiFaturar =
-      body.status === "FATURADA" && propostaAtualCache?.status !== "FATURADA";
+      !perfilComercialQap() && body.status === "FATURADA" && propostaAtualCache?.status !== "FATURADA";
 
     if (vaiFaturar) {
       delete body.status;
@@ -2269,7 +2292,7 @@ const TOTAL_STEPS_NOVA_PROPOSTA = 4;
 function validarStepNovaProposta(step) {
   if (step !== 1) return true;
 
-  if (!pegarValor("titulo")) {
+  if (!perfilComercialQap() && !pegarValor("titulo")) {
     toastErro("Informe o título da proposta.");
     return false;
   }
@@ -2292,14 +2315,15 @@ function criarWizardProposta({
   validarStep,
 }) {
   let stepAtual = 1;
+  const maximo = () => perfilComercialQap() ? 2 : totalSteps;
 
   function atualizarBotoes() {
-    btnProximo?.classList.toggle("d-none", stepAtual === totalSteps);
-    btnSalvar?.classList.toggle("d-none", stepAtual !== totalSteps);
+    btnProximo?.classList.toggle("d-none", stepAtual === maximo());
+    btnSalvar?.classList.toggle("d-none", stepAtual !== maximo());
   }
 
   function irParaStep(step) {
-    stepAtual = Math.max(1, Math.min(totalSteps, step));
+    stepAtual = Math.max(1, Math.min(maximo(), step));
 
     form.querySelectorAll(".form-step").forEach((elemento) => {
       elemento.classList.toggle(
@@ -2558,6 +2582,8 @@ window.addEventListener("configuracao-sistema", ({ detail }) => {
   document.querySelector('#status option[value="FATURADA"]').remove();
   document.querySelector('#editarStatus option[value="FATURADA"]').replaceWith(new Option("Entregue", "ENTREGUE"));
   document.getElementById("qapConferirCompras").hidden = false;
+  montarCamposOrcamentoQap();
+  wizardNovaProposta.irParaStep(1);
   renderizarKanban(obterListaFiltrada());
   atualizarKpis(obterListaFiltrada());
   const propostaId = Number(new URLSearchParams(location.search).get("abrirQap"));

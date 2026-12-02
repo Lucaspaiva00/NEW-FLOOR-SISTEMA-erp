@@ -95,7 +95,7 @@
 
   function montarCompras({compras}) {
     const fornecedores = new Map();
-    for (const proposta of compras.filter(p => p.status === "EXECUTANDO")) {
+    for (const proposta of compras.filter(p => p.status === "APROVADA")) {
       for (const grupo of proposta.grupos) {
         const chave = simplificar(grupo.fornecedor);
         const fornecedor = fornecedores.get(chave) || {nome:grupo.fornecedor, itens:[]};
@@ -109,12 +109,37 @@
         .sort((a,b) => a[1].nome.localeCompare(b[1].nome, "pt-BR")).map(([,f]) =>
           `<details class="border rounded p-3 mb-3" open><summary><strong>${safe(f.nome)}</strong> ·
           ${moeda(f.itens.reduce((v,i) => v + i.custo * i.quantidade, 0))}</summary>
-          ${tabela(["Peça", "Código", "Proposta", "Quantidade", "Custo unitário", "Total"],
+          ${tabela(["Peça", "Código", "Proposta", "Quantidade", "Custo unitário", "Total", "Comprado"],
             f.itens.map(i => linha([descricao(i.descricao), safe(i.codigo || "—"),
               `<a href="propostas.html?abrirQap=${i.proposta.id}">#${safe(i.proposta.numero)}</a>`,
-              decimal.format(i.quantidade), moeda(i.custo), moeda(i.custo * i.quantidade)])))}</details>`).join("")
+              decimal.format(i.quantidade), moeda(i.custo), moeda(i.custo * i.quantidade),
+              `<input type="checkbox" aria-label="Marcar item como comprado" data-compra-item="${i.id}" ${i.comprado ? "checked" : ""}>`])))}</details>`).join("")
         || "<p>Nenhuma compra encontrada.</p>";
     }
+    $("comprasQap").onchange = async ({target}) => {
+      if (!target.matches("[data-compra-item]")) return;
+      const id = Number(target.dataset.compraItem);
+      target.disabled = true;
+      try {
+        const sessao = JSON.parse(localStorage.getItem("usuarioLogado") || "{}");
+        const res = await fetch(`${API_URL}/propostas/qap/compras/item/${id}`, {
+          method: "PATCH", headers: {Authorization: `Bearer ${sessao.token}`, "Content-Type": "application/json"},
+          body: JSON.stringify({comprado: target.checked}),
+        });
+        if (!res.ok) throw Error("Não foi possível registrar a compra. Confira o acesso e a etapa do orçamento.");
+        for (const fornecedor of fornecedores.values()) {
+          const item = fornecedor.itens.find(dados => dados.id === id);
+          if (item) item.comprado = target.checked;
+        }
+        $("statusPainelQap").hidden = true;
+      } catch (error) {
+        target.checked = !target.checked;
+        $("statusPainelQap").hidden = false;
+        $("statusPainelQap").textContent = error.message;
+      } finally {
+        target.disabled = false;
+      }
+    };
     $("buscaFornecedorQap").oninput = renderizar;
     renderizar();
   }

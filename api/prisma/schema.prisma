@@ -63,6 +63,7 @@ model Fornecedor {
 }
 
 model Cliente {
+  codigoBlingQap String?
   formaPagamento String?
   condicoesPagamento String?
   prazoPagamentoDias Int?
@@ -155,13 +156,17 @@ model Mecanico {
   empresaId Int
   empresa Empresa @relation(fields: [empresaId], references: [empresaid])
   nome String
-  cnpj String
+  cnpj String?
   comissao Decimal @db.Decimal(5,2)
 
   @@unique([empresaId, cnpj])
 }
 
 model Proposta {
+  descontoTotalQap Decimal? @db.Decimal(14, 2)
+  justificativaDescontoQap String?
+  localEntregaQap String?
+  numeroNotaQap String?
   intermediacaoMecanico Json?
   criadorComercialNome String?
   itensConferidosEm DateTime?
@@ -245,6 +250,7 @@ model ColunaKanban {
 }
 
 model ItemProposta {
+  compradoEmQap DateTime?
   cotacoesQap Json?
   custoComercial Decimal? @db.Decimal(10,2)
   precoBaseComercial Decimal? @db.Decimal(10,2)
@@ -374,6 +380,8 @@ model Vendedor {
 }
 
 enum StatusProposta {
+  APROVADA_FINANCEIRO
+  ENVIADA_CLIENTE
   RASCUNHO
   PENDENTE
   APROVADA

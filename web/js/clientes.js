@@ -164,6 +164,7 @@ function montarBodyCliente(prefixo = "") {
     tipo: pegarValor(campo("tipo")) || "PESSOA_JURIDICA",
 
     nomeFantasia: pegarValor(campo("nomeFantasia")),
+    ...(window.__configuracaoSistema?.perfil === "QAP" ? {codigoBlingQap: pegarValor(campo("codigoBlingQap"))} : {}),
 
     razaoSocial: pegarValor(campo("razaoSocial")),
 
@@ -361,14 +362,15 @@ function criarWizardCliente({
   prefixo = "",
 }) {
   let stepAtual = 1;
+  const total = () => window.__configuracaoSistema?.perfil === "QAP" ? 1 : TOTAL_STEPS_CLIENTE;
 
   function atualizarBotoes() {
-    btnProximo?.classList.toggle("d-none", stepAtual === TOTAL_STEPS_CLIENTE);
-    btnSalvar?.classList.toggle("d-none", stepAtual !== TOTAL_STEPS_CLIENTE);
+    btnProximo?.classList.toggle("d-none", stepAtual === total());
+    btnSalvar?.classList.toggle("d-none", stepAtual !== total());
   }
 
   function irParaStep(step) {
-    stepAtual = Math.max(1, Math.min(TOTAL_STEPS_CLIENTE, step));
+    stepAtual = Math.max(1, Math.min(total(), step));
 
     form.querySelectorAll(".form-step").forEach((elemento) => {
       elemento.classList.toggle(
@@ -747,7 +749,8 @@ async function abrirModalCliente(id) {
 
     preencherCampo("editarTipo", cliente.tipo || "PESSOA_JURIDICA");
 
-    preencherCampo("editarNomeFantasia", cliente.nomeFantasia);
+    preencherCampo("editarNomeFantasia", cliente.nomeFantasia || cliente.razaoSocial);
+    if (window.__configuracaoSistema?.perfil === "QAP") preencherCampo("editarCodigoBlingQap", cliente.codigoBlingQap);
 
     preencherCampo("editarRazaoSocial", cliente.razaoSocial);
 
@@ -1205,3 +1208,32 @@ function ampliarContatosSba(config) {
 }
 window.addEventListener('configuracao-sistema',({detail})=>ampliarContatosSba(detail));
 if(window.__configuracaoSistema)ampliarContatosSba(window.__configuracaoSistema);
+
+window.addEventListener("configuracao-sistema", ({detail}) => {
+  if (detail.perfil !== "QAP" || document.getElementById("codigoBlingQap")) return;
+  for (const [form, campo, codigo, nav] of [
+    [formCliente, "nomeFantasia", "codigoBlingQap", "stepsNavCliente"],
+    [formEditarCliente, "editarNomeFantasia", "editarCodigoBlingQap", "stepsNavEditarCliente"],
+  ]) {
+    const nome = document.getElementById(campo);
+    const grupo = nome.closest(".form-field");
+    const bloco = grupo.parentElement;
+    for (const vizinho of bloco.children) if (vizinho !== grupo) vizinho.hidden = true;
+    grupo.classList.remove("campo-pj", "campo-oculto");
+    grupo.querySelector("label").textContent = "Nome do cliente";
+    nome.required = true;
+    const label = document.createElement("label");
+    label.className = "col-md-5 form-field";
+    label.innerHTML = `Código no Bling<input id="${codigo}" class="form-control" maxlength="100">`;
+    bloco.append(label);
+    document.getElementById(nav).hidden = true;
+    for (const secao of form.querySelectorAll(".form-step:not([data-step='1'])")) {
+      secao.hidden = true;
+      secao.querySelectorAll("[required]").forEach(el => { el.required = false; });
+    }
+    bloco.querySelectorAll("[hidden] [required]").forEach(el => { el.required = false; });
+  }
+  document.getElementById("btnMockCliente")?.setAttribute("hidden", "");
+  wizardCliente.irParaStep(1);
+  wizardEditarCliente.irParaStep(1);
+});

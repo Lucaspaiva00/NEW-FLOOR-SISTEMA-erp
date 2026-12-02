@@ -21,6 +21,8 @@
     const campos = bloco.querySelector('div');
     const select = bloco.querySelector('select');
     const comissao = bloco.querySelector('[type=number]');
+    const papel = JSON.parse(localStorage.getItem('usuarioLogado') || 'null');
+    comissao.readOnly = !['ADMIN', 'SUPER_ADMIN'].includes(papel?.usuario?.role || papel?.role);
     const status = bloco.querySelector('[role=status]');
     const estado = { flag, select, comissao, status, sincronizar: () => {
       campos.hidden = !flag.checked;

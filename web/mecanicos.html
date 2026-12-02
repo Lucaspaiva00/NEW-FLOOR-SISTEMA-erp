@@ -64,7 +64,7 @@
                 <form id="formMecanico" hidden>
                     <div class="material-grid">
                         <label class="material-field">Nome<input name="nome" maxlength="200" required></label>
-                        <label class="material-field">CNPJ<input name="cnpj" inputmode="numeric" maxlength="18" required></label>
+
                         <label class="material-field">Comissão (%)<input name="comissao" type="number" min="0" max="99.99" step=".01" value="5" required></label>
                     </div>
                     <div class="material-actions">
@@ -74,7 +74,7 @@
                 </form>
                 <p id="statusMecanicos" role="status"></p>
                 <div class="table-responsive">
-                    <table class="table"><thead><tr><th>Nome</th><th>CNPJ</th><th>Comissão</th><th></th></tr></thead><tbody id="listaMecanicos"></tbody></table>
+                    <table class="table"><thead><tr><th>Nome</th><th>Comissão</th><th></th></tr></thead><tbody id="listaMecanicos"></tbody></table>
                 </div>
             </section>
         </main>
@@ -84,7 +84,7 @@
 
     <script src="js/config.js"></script>
     <script src="js/utils.js"></script>
-    <script src="js/mecanicos.js"></script>
+    <script src="js/mecanicos.js?v=qap-cadastro"></script>
 
     <script src="js/menu-mobile.js"></script>
     <script src="js/sidebar.js?v=20261202-qap-vendas"></script>

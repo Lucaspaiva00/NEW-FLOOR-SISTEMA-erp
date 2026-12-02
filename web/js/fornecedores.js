@@ -12,3 +12,11 @@
  $('formFornecedor').onsubmit=async e=>{e.preventDefault();$('salvarFornecedor').disabled=true;try{const body=Object.fromEntries(campos.map(k=>[k,$(k).value]));body.ativo=$('ativo').checked;const id=$('fornecedorId').value;await api('/fornecedores'+(id?'/'+id:''),id?'PUT':'POST',body);await carregar();modal.hide();}catch(e){$('mensagem').textContent=e.message;}finally{$('salvarFornecedor').disabled=false;}};
  window.addEventListener('configuracao-sistema',async({detail:c})=>{if(c.perfil==='SBA' && Number(window.__empresaAtual?.empresaid)===2){$('documentoFornecedorLabel').textContent='CPF ou CNPJ';$('buscaFornecedor').placeholder='Nome, CPF ou CNPJ';}if(c.modulos?.fornecedores===false){location.replace('perfil.html');return;}try{await carregar();}catch(e){$('erroFornecedor').textContent=e.message;}});
 })();
+
+window.addEventListener("configuracao-sistema", ({detail}) => {
+  if (detail.perfil !== "QAP") return;
+  for (const campo of document.querySelectorAll("#formFornecedor label")) {
+    campo.hidden = !campo.querySelector("#nome");
+  }
+  document.querySelector("#formaPagamento").closest("section").hidden = true;
+});
