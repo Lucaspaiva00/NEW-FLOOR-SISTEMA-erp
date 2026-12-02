@@ -1,0 +1,2 @@
+ALTER TABLE "ItemProposta" ADD COLUMN IF NOT EXISTS "custoComercial" DECIMAL(10,2),
+ADD COLUMN IF NOT EXISTS "precoBaseComercial" DECIMAL(10,2);

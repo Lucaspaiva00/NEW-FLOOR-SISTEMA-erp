@@ -1,3 +1,4 @@
+import * as operacaoQap from "../controller/ctoperacaoQap";
 import { atalhoBoletoSantander, baixarBoletoSantander, processarBoletoSantander } from "../controller/ctboletoSantander";
 import * as historicoLegadoSba from '../controller/cthistoricoLegadoSba';
 import * as nfeExternaSba from "../controller/ctnfeExternaSba";
@@ -16,6 +17,8 @@ import * as obraImportacao from "../controller/ctobraImportacao";
 import * as planilhasJose from "../controller/ctplanilhasMedicaoJose";
 import * as agenda from "../controller/agenda.controller";
 import * as compra from "../controller/ctcompra";
+import { dashboardQap } from "../controller/ctdashboardQap";
+import * as mecanico from "../controller/ctmecanico";
 import * as fornecedor from "../controller/ctfornecedor";
 import * as cliente from "../controller/ctcliente";
 import * as cnpj from "../controller/ctcnpj";
@@ -126,6 +129,9 @@ routes
   .put(auth, requireRole(["ADMIN", "SUPER_ADMIN"]), usuario.update)
   .delete(auth, requireRole(["ADMIN", "SUPER_ADMIN"]), usuario.remove);
 
+routes.get("/mecanicos", auth, mecanico.apenasQap, mecanico.listar);
+routes.post("/mecanicos", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN"]), mecanico.salvar);
+routes.put("/mecanicos/:id", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN"]), mecanico.salvar);
 routes.get("/fornecedores", auth, fornecedor.empresaObrigatoria, fornecedor.listar);
 routes.post("/fornecedores", auth, fornecedor.empresaObrigatoria, fornecedor.salvar);
 routes.put("/fornecedores/:id", auth, fornecedor.empresaObrigatoria, fornecedor.salvar);
@@ -163,6 +169,10 @@ routes.route("/propostas/kanban").get(auth, proposta.readKanban);
 routes.route("/propostas").get(auth, proposta.read).post(auth, proposta.create);
 
 routes.route("/propostas/dashboard").get(auth, proposta.dashboard);
+routes.get("/dashboard/qap", auth, mecanico.apenasQap, dashboardQap);
+routes.get("/propostas/qap/operacao", auth, mecanico.apenasQap, operacaoQap.listar);
+routes.patch("/propostas/qap/operacao/:id", auth, mecanico.apenasQap, operacaoQap.atualizar);
+routes.get("/servicos/qap/ultima-cotacao/:id", auth, mecanico.apenasQap, operacaoQap.ultimaCotacao);
 
 routes.route("/colunas-kanban").get(auth, colunaKanban.read).post(auth, colunaKanban.create);
 routes

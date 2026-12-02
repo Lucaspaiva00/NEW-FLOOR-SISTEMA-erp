@@ -13,6 +13,7 @@ import { garantirSchemaConfiguracao } from "./services/configuracaoSchema.servic
 import { testarFluxoObras } from "./services/obrasSmoke.service";
 import { testarTelaObras } from "./services/obrasUiSmoke.service";
 import { garantirSchemaObras } from "./services/obrasSchema.service";
+import { garantirSchemaQap } from "./services/qapSchema.service";
 const app = express();
 
 app.use(cors({ exposedHeaders: ["Content-Disposition"] }));
@@ -35,6 +36,7 @@ const PORT = process.env.PORT || 3000;
 
 async function iniciarServidor() {
   await garantirSchemaConfiguracao();
+  await garantirSchemaQap();
   await garantirAuditoria();
   await garantirSchemaObras();
   console.log("Estrutura de obras verificada; ativação restrita a José/Construarty.");

@@ -1,0 +1,30 @@
+#dashboardQap[hidden], #dashboardQap:not([hidden]) ~ .dashboard-grid[hidden] { display: none; }
+#dashboardQap { color: #15243a; padding: 8px 0 24px; font-size: 15px; }
+#dashboardQap h1, #dashboardQap h2, #dashboardQap p { margin: 0; }
+#dashboardQap h1 { font-size: clamp(25px, 4vw, 36px); }
+#dashboardQap h2 { font-size: 18px; }
+.qap-cabecalho { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; padding: 25px; border-radius: 14px; background: #122237; color: white; }
+.qap-cabecalho p { color: #cbd6e4; margin-top: 6px !important; }
+.qap-cabecalho label { display: grid; gap: 6px; }
+.qap-cabecalho input { padding: 8px; border-radius: 6px; border: 1px solid #cbd6e4; background: white; color: #122237; }
+.qap-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin: 16px 0; }
+.qap-indicador, .qap-painel { background: white; border: 1px solid #dde4ed; border-radius: 12px; padding: 17px; }
+.qap-indicador strong { display: block; margin: 5px 0; font-size: 25px; font-variant-numeric: tabular-nums; }
+.qap-indicador.qap-resultado { background: #fff3d9; border-color: #f3d499; }
+.qap-indicador small, .qap-subtexto, .qap-estado { color: #475a70; }
+.qap-estado { margin: 12px 0 !important; }
+.qap-paineis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.qap-painel header { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.qap-lista { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.qap-lista li span { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.qap-lista progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: #365d83; }
+.qap-tabela { overflow-x: auto; }
+.qap-tabela table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+.qap-tabela th, .qap-tabela td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #e3e9f0; }
+.qap-tabela th:last-child, .qap-tabela td:last-child { text-align: right; }
+
+#qapOperacao:not([hidden]) { display: grid; gap: 14px; padding-bottom: 24px; }
+#qapOperacao details { border-top: 1px solid #dde4ed; padding: 10px 0; }
+#qapOperacao summary { cursor: pointer; }
+#qapOperacao h3 { font-size: 16px; margin-top: 12px; }
+#qapOperacao form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 12px 0; }

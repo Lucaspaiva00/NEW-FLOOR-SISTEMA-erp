@@ -818,3 +818,8 @@ label {
         grid-template-columns: 1fr;
     }
 }
+[data-qap-resumo][hidden] { display:none !important; }
+.qap-resumo-item strong { display:inline-block; margin:0 9px 4px 0; padding:4px 8px; color:#193b59; background:#e9f2fb; border-radius:5px; }
+.qap-markup-proposta { border-top:1px solid #51647d; margin-top:12px; padding-top:10px; }
+.qap-markup-proposta strong { color:#ffce83; margin-left:6px; }
+.qap-markup-proposta small { display:block; color:#d0dbe9; margin-top:2px; }

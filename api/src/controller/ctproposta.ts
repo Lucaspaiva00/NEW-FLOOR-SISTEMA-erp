@@ -1,3 +1,4 @@
+import { cotacaoEscolhidaQap, normalizarCotacoesQap, normalizarTransportadorQap } from "../services/dadosComerciaisQap.service";
 import {contatosCliente,destinatariosCliente} from "../services/clienteContatos.service";
 import {enviarOriginalJose} from "./ctpropostaPdfJose";
 import {obterContaEmailUsuario} from "../services/emailUsuario.service";
@@ -7,6 +8,8 @@ import { metadataFaturamentoExterno } from "../services/faturamentoExterno.servi
 import { Request, Response } from "express";
 import { resolverConfiguracao, prepararCampos } from "../services/configuracaoSistema.service";
 import { calcularComposicao } from "../services/orcamentoSba.service";
+import { ErroPrecoQap, precificarItensQap } from "../services/precosQap.service";
+import { prepararIntermediacao } from "./ctmecanico";
 async function prepararBody(req: Request, res: Response): Promise<any> {
  const config=req.configuracaoSistema || resolverConfiguracao(null);
  const body=prepararCampos(req.body,config);
@@ -14,6 +17,16 @@ async function prepararBody(req: Request, res: Response): Promise<any> {
  if(!config.selecionarDestinatario) {delete body.contatoDestinatario; if(req.empresaId!==1)delete body.emailDestinatario;}
  if(!config.composicaoCustos) {delete body.composicaoCustos;delete body.prazoEntrega;}
  try {
+ if (config.perfil !== "QAP") {
+   delete body.intermediacaoMecanico;
+   delete body.transportadorQap;
+ } else {
+   if ("intermediacaoMecanico" in body) body.intermediacaoMecanico = await prepararIntermediacao(req.empresaId!, body.intermediacaoMecanico);
+   if ("transportadorQap" in body) body.transportadorQap = normalizarTransportadorQap(body.transportadorQap);
+   if (Array.isArray(body.itens)) for (const item of body.itens) {
+     if ("cotacoesQap" in item) item.cotacoesQap = normalizarCotacoesQap(item.cotacoesQap);
+   }
+ }
  if("planoRecebimento" in body){
   if(config.perfil!=="SBA" && body.planoRecebimento){delete body.planoRecebimento.prazoDias;delete body.planoRecebimento.dataBase;}
   body.planoRecebimento=validarPlanoRecebimento(body.planoRecebimento);
@@ -131,7 +144,7 @@ async function buscarPropostaCompleta(id: string, empresaId: number) {
       vendedor: true,
       templateProposta: true,
       empresa: {
-        select: { nome: true, slug: true, logo: true, corPrimaria: true, corSecundaria: true, configuracaoSistema: true },
+        select: { nome: true, slug: true, logo: true, corPrimaria: true, corSecundaria: true, telefoneContato: true, configuracaoSistema: true },
       },
       itens: {
         include: {
@@ -241,12 +254,32 @@ async function gerarPdfInterno(id: string | string[] | number, empresaId: number
     pdfUrl: pdf.url,
   };
 }
+async function buscarCriadorComercial(req: Request) {
+  if (req.configuracaoSistema?.perfil !== "QAP") return undefined;
+  const usuario = await prisma.usuario.findFirst({
+    where: {
+      usuarioid: req.usuario!.id,
+      ativo: true,
+      ...(req.usuario!.role === "SUPER_ADMIN" ? {} : { empresaId: req.empresaId }),
+    },
+    select: { nome: true },
+  });
+  if (!usuario) throw Error("Não foi possível identificar quem criou a proposta.");
+  return usuario.nome;
+}
+
 export const create = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = await prepararBody(req, res);
     if (!body) return;
+    if(body.status==="ENTREGUE"){res.status(409).json({error:"Crie a proposta antes de revisar os itens e confirmar a entrega."});return;}
     if(body.status==="FATURADA"){res.status(409).json({error:"Para faturar, selecione emissão pelo ERP ou faturamento externo em uma proposta já cadastrada."});return;}
 
+    const criadorComercialNome = await buscarCriadorComercial(req);
+    if (req.configuracaoSistema?.perfil === "QAP") {
+      if (!body.clienteId) { res.status(400).json({error:"Selecione o cliente."}); return; }
+      await precificarItensQap(prisma, req.empresaId!, body.itens, body.intermediacaoMecanico);
+    }
     const numeroAutomatico = await gerarNumeroAutomaticoProposta(req.empresaId as number);
 
     const subtotal = body.composicaoCustos?.versao===2 ? body.composicaoCustos.preco : (body.itens || []).reduce(
@@ -262,10 +295,13 @@ export const create = async (req: Request, res: Response): Promise<void> => {
         empresaId: req.empresaId as number,
 
         numero: numeroAutomatico,
+        criadorComercialNome,
 
         contatoDestinatario: body.contatoDestinatario || null,
         emailsDestinatarios: body.emailsDestinatarios,
         emailDestinatario: body.emailDestinatario || null,
+        intermediacaoMecanico: body.intermediacaoMecanico,
+        transportadorQap: body.transportadorQap,
         composicaoCustos: body.composicaoCustos,
         prazoEntrega: body.prazoEntrega || null,
         titulo: body.titulo,
@@ -359,6 +395,9 @@ export const create = async (req: Request, res: Response): Promise<void> => {
             observacoes: item.observacoes || null,
 
             servicoId: item.servicoId ? Number(item.servicoId) : null,
+            custoComercial: req.configuracaoSistema?.perfil === "QAP" ? item.custoComercial : undefined,
+            precoBaseComercial: req.configuracaoSistema?.perfil === "QAP" ? item.precoBaseComercial : undefined,
+            cotacoesQap: req.configuracaoSistema?.perfil === "QAP" ? item.cotacoesQap : undefined,
           })),
         },
       },
@@ -386,6 +425,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
   } catch (error) {
     console.log(error);
 
+    if (error instanceof ErroPrecoQap) { res.status(400).json({ error: error.message }); return; }
     res.status(500).json({
       error: "Erro ao criar proposta",
     });
@@ -435,7 +475,61 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       }
     }
     const temItensNoBody = Array.isArray(body.itens);
+    const qap = req.configuracaoSistema?.perfil === "QAP";
+    const conferirItens = qap && body.confirmarConferenciaItens === true;
+    if (body.status === "ENTREGUE" && !qap) throw Error("Etapa disponível apenas para a QAP.");
+    if (qap && body.status === "FATURADA") throw Error("Use a etapa Entregue para o fluxo comercial da QAP.");
+    if (qap && (body.status === "ENTREGUE" && propostaAtual.status !== "ENTREGUE"
+      || temItensNoBody && (body.status ?? propostaAtual.status) === "ENTREGUE") && !conferirItens) {
+      throw Error("Revise e confirme os itens antes de marcar a proposta como entregue.");
+    }
+    if (conferirItens) {
+      if (!temItensNoBody || !body.itens.length) throw Error("Inclua os itens para confirmar a conferência.");
+      if (body.itens.some((item: { quantidade?: unknown; servicoId?: unknown }) =>
+        !Number.isFinite(Number(item.quantidade)) || Number(item.quantidade) <= 0 ||
+        !Number.isSafeInteger(Number(item.servicoId)) || Number(item.servicoId) <= 0)) {
+        throw Error("Selecione um produto e informe uma quantidade válida em cada item.");
+      }
+      const produtos = [...new Set<number>(body.itens.map((item: { servicoId: number }) => Number(item.servicoId)))];
+      const produtosDaEmpresa = await tx.servico.count({
+        where: { servicoid: { in: produtos }, empresaId: req.empresaId!, dadosMaterial: { not: Prisma.DbNull } },
+      });
+      if (produtosDaEmpresa !== produtos.length) throw Error("Confira os produtos do catálogo da QAP.");
 
+      if (body.versaoConferencia !== propostaAtual.updatedAt.toISOString()) {
+        throw Error("A proposta foi atualizada. Reabra a proposta e confira a lista mais recente.");
+      }
+    }
+
+
+    if (qap && body.intermediacaoMecanico !== undefined && !temItensNoBody) {
+      throw Error("Envie os itens ao alterar a comissão do mecânico.");
+    }
+    if (qap && temItensNoBody) {
+      await precificarItensQap(tx, req.empresaId!, body.itens,
+        body.intermediacaoMecanico === undefined ? propostaAtual.intermediacaoMecanico : body.intermediacaoMecanico,
+        propostaAtual.propostaid);
+    }
+    if (conferirItens && (body.status ?? propostaAtual.status) !== "ENTREGUE") {
+      if (!["APROVADA", "EXECUTANDO"].includes(body.status ?? propostaAtual.status)) {
+        throw Error("A proposta precisa estar aprovada para liberar os itens para compras.");
+      }
+      if (body.itens.some((item: { cotacoesQap?: unknown }) => !cotacaoEscolhidaQap(item.cotacoesQap))) {
+        throw Error("Escolha um fornecedor em todos os itens antes de liberar para compras.");
+      }
+    }
+    const itensAnteriores = qap && temItensNoBody && propostaAtual.itensConferidosEm
+      ? await tx.itemProposta.findMany({ where: { propostaId: propostaAtual.propostaid }, orderBy: [{ ordem: "asc" }, { itempropostaid: "asc" }] })
+      : [];
+    const compararItens = (itens: any[]) => JSON.stringify(itens.map(item => {
+      const cotacao = cotacaoEscolhidaQap(item.cotacoesQap);
+      return [
+        Number(item.servicoId), String(item.codigo || ""), String(item.descricao || ""), Number(item.quantidade),
+        Number(item.custoComercial), Number(item.valorUnitario), Number(item.subtotal),
+        cotacao?.fornecedor, cotacao?.valor, cotacao?.prazo, cotacao?.disponibilidade,
+      ];
+    }));
+    const mudouCompra = qap && temItensNoBody && compararItens(itensAnteriores) !== compararItens(body.itens);
     if (temItensNoBody) {
       await tx.itemProposta.deleteMany({
         where: {
@@ -458,10 +552,16 @@ export const update = async (req: Request, res: Response): Promise<void> => {
 
       data: {
         numero: body.numero ?? propostaAtual.numero,
+        ...(qap && temItensNoBody ? {
+          itensConferidosEm: conferirItens ? new Date() : mudouCompra ? null : propostaAtual.itensConferidosEm,
+          custosRealizadosQap: mudouCompra ? Prisma.DbNull : undefined,
+        } : {}),
 
         contatoDestinatario: body.contatoDestinatario !== undefined ? body.contatoDestinatario || null : body.clienteId && Number(body.clienteId) !== propostaAtual.clienteId ? null : propostaAtual.contatoDestinatario,
         emailsDestinatarios: body.emailsDestinatarios !== undefined ? body.emailsDestinatarios : body.clienteId && Number(body.clienteId) !== propostaAtual.clienteId ? [] : undefined,
         emailDestinatario: body.emailDestinatario !== undefined ? body.emailDestinatario || null : body.clienteId && Number(body.clienteId) !== propostaAtual.clienteId ? null : propostaAtual.emailDestinatario,
+        intermediacaoMecanico: body.intermediacaoMecanico,
+        transportadorQap: body.transportadorQap,
         composicaoCustos: body.composicaoCustos,
         prazoEntrega: body.prazoEntrega,
         titulo: body.titulo ?? propostaAtual.titulo,
@@ -493,6 +593,9 @@ export const update = async (req: Request, res: Response): Promise<void> => {
             : propostaAtual.observacoesInternas,
 
         status: body.status ?? propostaAtual.status,
+        ...(qap && body.status && body.status !== propostaAtual.status
+          ? { dataEntregaQap: body.status === "ENTREGUE" ? new Date() : null }
+          : {}),
         dataFaturamento: (body.status ?? propostaAtual.status) === "FATURADA"
           ? (propostaAtual.status === "FATURADA" ? propostaAtual.dataFaturamento : new Date()) : null,
 
@@ -599,6 +702,9 @@ export const update = async (req: Request, res: Response): Promise<void> => {
                   observacoes: item.observacoes || null,
 
                   servicoId: item.servicoId ? Number(item.servicoId) : null,
+                  custoComercial: qap ? item.custoComercial : undefined,
+                  precoBaseComercial: qap ? item.precoBaseComercial : undefined,
+                  cotacoesQap: qap ? item.cotacoesQap : undefined,
                 })),
               },
             }
@@ -674,6 +780,7 @@ export const readKanban = async (
         descricao: true,
         status: true,
         colunaKanbanId: true,
+        ...(req.configuracaoSistema?.perfil === "QAP" ? { criadorComercialNome: true, itensConferidosEm: true } : {}),
         ...(req.configuracaoSistema?.composicaoCustos ? { composicaoCustos: true, contatoDestinatario: true, emailDestinatario: true, emailsDestinatarios: true, prazoEntrega: true } : {}),
         prioridade: true,
         origem: true,
@@ -804,6 +911,7 @@ export const duplicar = async (req: Request, res: Response): Promise<void> => {
     }
 
     if(req.empresaId===5&&original.origem==="PDF_JOSE"){res.status(409).json({error:"Para outra proposta, envie o PDF correspondente. O arquivo original não será duplicado ou substituído."});return;}
+    const criadorComercialNome = await buscarCriadorComercial(req);
     const copia = prepararCampos(original, req.configuracaoSistema || resolverConfiguracao(null));
     const numero = await gerarNumeroAutomaticoProposta(req.empresaId as number);
     const titulo = original.titulo.endsWith(" (cópia)")
@@ -814,6 +922,7 @@ export const duplicar = async (req: Request, res: Response): Promise<void> => {
       data: {
         empresaId: req.empresaId as number,
         numero,
+        criadorComercialNome,
         titulo,
         subtitulo: original.subtitulo,
         tipoProposta: original.tipoProposta,
@@ -821,6 +930,8 @@ export const duplicar = async (req: Request, res: Response): Promise<void> => {
         contatoDestinatario: original.contatoDestinatario,
         ...(req.configuracaoSistema?.perfil === "SBA" && Array.isArray(original.emailsDestinatarios) ? {emailsDestinatarios:original.emailsDestinatarios} : {}),
         emailDestinatario: original.emailDestinatario,
+        intermediacaoMecanico: original.intermediacaoMecanico ?? undefined,
+        transportadorQap: original.transportadorQap ?? undefined,
         composicaoCustos: original.composicaoCustos || undefined,
         prazoEntrega: original.prazoEntrega,
         escopo: original.escopo,
@@ -860,6 +971,9 @@ export const duplicar = async (req: Request, res: Response): Promise<void> => {
             ordem: item.ordem,
             observacoes: item.observacoes,
             servicoId: item.servicoId,
+            custoComercial: item.custoComercial,
+            precoBaseComercial: item.precoBaseComercial,
+            cotacoesQap: item.cotacoesQap ?? undefined,
           })),
         },
       },

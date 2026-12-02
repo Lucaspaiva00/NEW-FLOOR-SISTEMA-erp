@@ -363,6 +363,18 @@ function aplicarPerfilEmpresa(c) {
  }
 
  const menu=document.querySelector('.menu');
+ if(c.perfil==='QAP' && menu) {
+  const produtos=menu.querySelector('a[href="servicos.html"],a[href="materiais.html"]');
+  if(produtos){produtos.href='materiais.html';produtos.textContent='Produtos';}
+  if(!menu.querySelector('a[href="mecanicos.html"]')){
+   const link=document.createElement('a');
+   link.href='mecanicos.html';
+   link.textContent='Mecânicos';
+   link.classList.toggle('active',location.pathname.endsWith('/mecanicos.html'));
+   MENU_ICONS.mecanicos=MENU_ICONS.usuarios;
+   menu.querySelector('a[href="vendedores.html"]')?.after(link);
+  }
+ }
  const somentePropostasJose=Number(window.__empresaAtual?.empresaid)===5&&window.__empresaAtual?.slug==='construarty';
  for(const [pagina,nome] of [['fornecedores','Fornecedores'],['compras','Compras']]){
   if(menu&&!menu.querySelector(`a[href="${pagina}.html"]`)){const link=document.createElement('a');link.href=pagina+'.html';link.textContent=nome;menu.querySelector('a[href="clientes.html"]')?.after(link);}

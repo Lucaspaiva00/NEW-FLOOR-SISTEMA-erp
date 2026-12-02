@@ -1,0 +1,2 @@
+ALTER TABLE "Proposta" ADD COLUMN IF NOT EXISTS "retornoQap" JSONB,
+ADD COLUMN IF NOT EXISTS "custosRealizadosQap" JSONB;

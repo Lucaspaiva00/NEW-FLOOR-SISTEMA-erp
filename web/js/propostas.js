@@ -510,6 +510,12 @@ async function carregarPropostas() {
   }
 }
 
+let propostaEmConferencia;
+
+function perfilComercialQap() {
+  return window.__configuracaoSistema?.perfil === "QAP";
+}
+
 function atualizarKpis(lista) {
   const pendentes = lista.filter(
     (p) => p.status === "PENDENTE" || p.status === "RASCUNHO",
@@ -517,7 +523,7 @@ function atualizarKpis(lista) {
   const aprovadas = lista.filter((p) => p.status === "APROVADA").length;
   const executando = lista.filter((p) => p.status === "EXECUTANDO").length;
   const especiais = lista.filter((p) => p.status === "ESPECIAIS").length;
-  const faturadas = lista.filter((p) => p.status === "FATURADA").length;
+  const faturadas = lista.filter((p) => p.status === (perfilComercialQap() ? "ENTREGUE" : "FATURADA")).length;
 
   document.getElementById("kpiPendentes").innerText = pendentes;
   document.getElementById("kpiAprovadas").innerText = aprovadas;
@@ -538,6 +544,7 @@ function atualizarResumoColunas(lista) {
     EXECUTANDO: "colunaExecutando",
     ESPECIAIS: "colunaEspeciais",
     FATURADA: "colunaFaturada",
+    ENTREGUE: "colunaFaturada",
   };
   const ids = [...new Set([
     ...Object.values(colunasPorStatus),
@@ -591,7 +598,9 @@ function classePrioridadeCard(prioridade) {
 function criarCardProposta(proposta) {
   const cliente =
     proposta.cliente?.nomeFantasia || proposta.cliente?.razaoSocial || "—";
+  const criadorComercial = proposta.criadorComercialNome;
   const vendedor = proposta.vendedor?.nome;
+  const autor = criadorComercial || vendedor;
   const prioridadeClass = classePrioridadeCard(proposta.prioridade);
   const subtitulo = proposta.subtitulo?.trim();
 
@@ -711,14 +720,14 @@ function criarCardProposta(proposta) {
                     <span>${textoSeguro(cliente)}</span>
                 </div>
                 ${
-                  vendedor
+                  autor
                     ? `
-                <div class="proposal-meta-item" title="Vendedor">
+                <div class="proposal-meta-item" title="${criadorComercial ? "Criado por" : "Vendedor"}">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
                         <circle cx="12" cy="7" r="4"/>
                     </svg>
-                    <span>${textoSeguro(vendedor)}</span>
+                    <span>${criadorComercial ? "Criado por " : ""}${textoSeguro(autor)}</span>
                 </div>`
                     : ""
                 }
@@ -743,6 +752,7 @@ function criarCardProposta(proposta) {
             }
 
             ${window.__configuracaoSistema?.composicaoCustos && proposta.composicaoCustos ? resumoComposicaoProposta(proposta) : ""}
+            ${perfilComercialQap() ? `<span class="proposal-meta-item">${proposta.itensConferidosEm ? "Itens conferidos para compras" : "Itens a conferir"}</span>` : ""}
             ${proposta.status === "FATURADA" && proposta.planoRecebimento?.origemFaturamento === "EXTERNO"
               ? '<div class="proposal-tags"><span class="proposal-tag" title="Nota já emitida fora do ERP; cobrança gerenciada neste sistema">Faturado fora do ERP</span></div>'
               : ""}
@@ -805,7 +815,7 @@ function renderizarKanban(lista) {
       return;
     }
 
-    if (proposta.status === "FATURADA") {
+    if (["FATURADA", "ENTREGUE"].includes(proposta.status)) {
       htmlPorColuna.faturada += card;
     }
   });
@@ -885,6 +895,12 @@ function iniciarSortableKanban() {
         const novaColunaId = evt.to.dataset.colunaKanbanId;
 
         if (!propostaId) return;
+
+        if (novoStatus === "ENTREGUE" && statusAnterior !== "ENTREGUE") {
+          renderizarKanban(obterListaFiltrada());
+          await abrirModalProposta(propostaId, false, true);
+          return;
+        }
 
         // A coluna Faturada aceita uma NF emitida fora do ERP.
         // O movimento visual é revertido até confirmar no servidor para
@@ -994,6 +1010,7 @@ function obterListaFiltrada() {
       proposta.descricao?.toLowerCase().includes(termo) ||
       proposta.status?.toLowerCase().includes(termo) ||
       (proposta.vendedor?.nome || "").toLowerCase().includes(termo) ||
+      (proposta.criadorComercialNome || "").toLowerCase().includes(termo) ||
       proposta.origem?.toLowerCase().includes(termo)
     );
   });
@@ -1010,6 +1027,7 @@ function calcularValorUnitarioServico(servico) {
 
 function montarOptionsServicos(servicoSelecionado = "") {
   return servicos
+    .filter(servico => !perfilComercialQap() || (servico.dadosMaterial && (servico.ativo || Number(servicoSelecionado) === servico.servicoid)))
     .map((servico) => {
       const selected =
         Number(servicoSelecionado) === Number(servico.servicoid)
@@ -1142,6 +1160,7 @@ function adicionarItemProposta(item = null) {
 
   novoItem.querySelector(".item-descricao").value = descricao;
   inicializarEditorItemDescricao(novoItem);
+  prepararPrecoItemQap(novoItem, item);
 
   if (!item) {
     preencherItemComServico(select);
@@ -1305,6 +1324,7 @@ function adicionarItemEditar(item = null) {
 
   novoItem.querySelector(".item-descricao").value = descricao;
   inicializarEditorItemDescricao(novoItem);
+  prepararPrecoItemQap(novoItem, item);
 
   if (!item) {
     preencherItemComServico(select);
@@ -1344,8 +1364,59 @@ function preencherItemComServico(select) {
       : servico.observacoes;
   }
 
+  if (perfilComercialQap()) {
+    item.dataset.idItemComercial = "";
+    definirBaseItemQap(item, servico);
+    window.dadosComerciaisQap?.limparCotacoes(item);
+    recalcularPrecoItemQap(item);
+  } else calcularSubtotalItem(item);
+}
+
+function definirBaseItemQap(item, produto, salvo) {
+  const custo = Number((salvo?.cotacoesQap?.some(c => c.selecionada) ? produto?.custo : salvo?.custoComercial) ?? produto?.custo ?? 0);
+  const precoCatalogo = Number(produto?.dadosMaterial?.precos?.padrao?.valor || 0);
+  const base = Number(salvo?.precoBaseComercial ?? (precoCatalogo || calcularValorUnitarioServico(produto)));
+  item.dataset.custoComercial = String(custo);
+  item.dataset.precoBaseComercial = String(base);
+}
+
+function prepararPrecoItemQap(item, salvo) {
+  if (!perfilComercialQap()) return;
+  item.querySelector(".item-valor").readOnly = true;
+  item.querySelector(".item-subtotal").readOnly = true;
+  const resumo = document.createElement("p");
+  resumo.className = "col-12 mb-2 qap-resumo-item";
+  resumo.append(document.createElement("strong"), document.createElement("span"));
+  item.querySelector(".item-subtotal").parentElement.after(resumo);
+  item.dataset.idItemComercial = salvo?.itempropostaid ?? "";
+  const id = Number(item.querySelector(".servico-select").value);
+  definirBaseItemQap(item, servicos.find(produto => produto.servicoid === id), salvo);
+  window.dadosComerciaisQap?.montarCotacoes(item, salvo?.cotacoesQap);
+  if (salvo) recalcularPrecoItemQap(item);
+}
+
+function taxaMecanicoItemQap(item) {
+  const form = item.closest("form");
+  const id = form === formEditarProposta ? "qapEditarIntermediacao" : "qapNovaIntermediacao";
+  const taxa = Number(window.intermediacaoQap?.body(id).intermediacaoMecanico?.comissao) / 100;
+  return taxa >= 0 && taxa < 1 ? taxa : 0;
+}
+
+function recalcularPrecoItemQap(item) {
+  const base = Number(item.dataset.precoBaseComercial || 0);
+  item.querySelector(".item-valor").value = (base / (1 - taxaMecanicoItemQap(item))).toFixed(2);
   calcularSubtotalItem(item);
 }
+
+document.addEventListener("qap-cotacao-alterada", event => {
+  calcularSubtotalItem(event.target);
+});
+
+document.addEventListener("qap-comissao-alterada", event => {
+  const form = event.target.closest("form");
+  form?.querySelectorAll(".item-servico").forEach(recalcularPrecoItemQap);
+  atualizarResumoQap(form);
+});
 
 document.getElementById("btnAdicionarServico").addEventListener("click", () => {
   if (servicos.length === 0) {
@@ -1370,7 +1441,10 @@ document
 
 document.addEventListener("click", (e) => {
   if (e.target.classList.contains("btn-remove-item")) {
-    e.target.closest(".item-servico").remove();
+    const item = e.target.closest(".item-servico");
+    const form = item.closest("form");
+    item.remove();
+    if (perfilComercialQap()) atualizarResumoQap(form);
 
     document.querySelectorAll(".item-servico").forEach((item, index) => {
       const titulo = item.querySelector(".item-title strong");
@@ -1401,9 +1475,55 @@ function calcularSubtotalItem(item) {
   if (campoSubtotal) {
     campoSubtotal.value = subtotal.toFixed(2);
   }
+  const resumo = item.querySelector(".qap-resumo-item");
+  if (resumo) {
+    const custo = custoUnitarioItemQap(item);
+    const subtotalCentavos = Math.round(Number(campoSubtotal.value) * 100);
+    const custoCentavos = Math.round(custo * quantidade * 100);
+    const comissao = Math.round(subtotalCentavos * taxaMecanicoItemQap(item));
+    const ganho = subtotalCentavos - custoCentavos - comissao;
+    const margem = subtotalCentavos > 0 ? (ganho / subtotalCentavos * 100).toFixed(2).replace(".", ",") + "%" : "—";
+    resumo.querySelector("strong").textContent = "Markup do item " + formatarMarkupQap(subtotalCentavos, custoCentavos);
+    resumo.querySelector("span").textContent = custo > 0
+      ? `Custo un. ${moeda(custo)} · Comissão ${moeda(comissao / 100)} · Ganho ${moeda(ganho / 100)} · Margem ${margem}`
+      : "Informe o custo do produto no catálogo para calcular a margem.";
+    atualizarResumoQap(item.closest("form"));
+  }
+}
+
+function custoUnitarioItemQap(item) {
+  const cotacao = window.dadosComerciaisQap?.lerCotacoes(item).cotacoesQap?.find(c => c.selecionada);
+  return cotacao?.valor > 0 ? cotacao.valor : Number(item.dataset.custoComercial || 0);
+}
+
+function formatarMarkupQap(venda, custo) {
+  return custo > 0 ? (venda / custo).toFixed(2).replace(".", ",") + "×" : "—";
+}
+
+function atualizarResumoQap(form) {
+  if (!form || !perfilComercialQap()) return;
+  const editando = form === formEditarProposta;
+  const lista = editando ? listaItensEditar : listaItensProposta;
+  const total = editando ? document.getElementById("qapTotalEditar") : valorTotal;
+  const markup = document.getElementById(editando ? "qapMarkupEditar" : "qapMarkupNova");
+  const frete = Math.round(Number(pegarValor(editando ? "editarFrete" : "frete") || 0) * 100);
+  let subtotal = 0, custo = 0, incompleto = false;
+  for (const item of lista.querySelectorAll(".item-servico")) {
+    const valor = Math.round(Number(item.querySelector(".item-subtotal")?.value || 0) * 100);
+    const quantidade = Number(item.querySelector(".item-quantidade")?.value || 0);
+    const custoItem = Math.round(custoUnitarioItemQap(item) * quantidade * 100);
+    if (quantidade > 0 && custoItem <= 0) incompleto = true;
+    subtotal += valor;
+    custo += custoItem;
+  }
+  if (total) total.textContent = moeda((subtotal + frete) / 100);
+  if (markup) markup.textContent = incompleto ? "—" : formatarMarkupQap(subtotal, custo);
 }
 
 document.addEventListener("input", (e) => {
+  if (perfilComercialQap() && ["frete", "editarFrete"].includes(e.target.id)) {
+    atualizarResumoQap(e.target.closest("form"));
+  }
   if (
     e.target.classList.contains("item-quantidade") ||
     e.target.classList.contains("item-valor") ||
@@ -1486,6 +1606,7 @@ function montarItens() {
     const select = item.querySelector(".servico-select");
 
     itens.push({
+      ...window.dadosComerciaisQap?.lerCotacoes(item),
       codigo: item.querySelector(".item-codigo")?.value || `ITEM-${index + 1}`,
 
       descricao: item.querySelector(".item-descricao")?.value || "",
@@ -1538,6 +1659,8 @@ function montarItensEditar() {
     const select = item.querySelector(".servico-select");
 
     itens.push({
+      ...window.dadosComerciaisQap?.lerCotacoes(item),
+      ...(perfilComercialQap() && item.dataset.idItemComercial ? { itempropostaid: Number(item.dataset.idItemComercial) } : {}),
       codigo: item.querySelector(".item-codigo")?.value || `ITEM-${index + 1}`,
 
       descricao: item.querySelector(".item-descricao")?.value || "",
@@ -1705,6 +1828,8 @@ function montarBodyNovaProposta() {
 
     vendedorId: pegarValor("vendedor") ? Number(pegarValor("vendedor")) : null,
 
+    ...window.intermediacaoQap?.body("qapNovaIntermediacao"),
+    ...window.dadosComerciaisQap?.lerTransporte(formNovaProposta),
     itens,
   };
 }
@@ -1760,11 +1885,13 @@ formNovaProposta.addEventListener("submit", async (e) => {
     ).hide();
 
     formNovaProposta.reset();
+    window.intermediacaoQap?.preencher("qapNovaIntermediacao", null);
 
     limparDescricaoEditor("observacoes");
     resetarObservacoesPorTipo("nova");
     listaItensProposta.innerHTML = "";
-    valorTotal.innerText = moeda(0);
+    if (perfilComercialQap()) atualizarResumoQap(formNovaProposta);
+    else valorTotal.innerText = moeda(0);
 
     toastSucesso("Proposta criada com sucesso");
 
@@ -1777,8 +1904,8 @@ formNovaProposta.addEventListener("submit", async (e) => {
   }
 });
 
-async function abrirModalProposta(id, gerenciar = false) {
-  if (estaArrastando || carregandoModalProposta) return;
+async function abrirModalProposta(id, gerenciar = false, revisarEntrega = false) {
+  if ((!revisarEntrega && estaArrastando) || carregandoModalProposta) return;
 
   carregandoModalProposta = true;
   setCardLoading(id, true);
@@ -1814,6 +1941,7 @@ async function abrirModalProposta(id, gerenciar = false) {
     preencherCampo("editarTitulo", proposta.titulo);
     preencherCampo("editarClienteId", proposta.clienteId);
     preencherCampo("editarVendedor", proposta.vendedorId);
+    window.intermediacaoQap?.preencher("qapEditarIntermediacao", proposta.intermediacaoMecanico);
     preencherCampo("editarSubtitulo", proposta.subtitulo);
     preencherCampo("editarTipoProposta", proposta.tipoProposta || "SERVICOS");
     observacoesPorTipo.editar = carregarObservacoesPorTipoDaProposta(proposta);
@@ -1824,7 +1952,14 @@ async function abrirModalProposta(id, gerenciar = false) {
       "editarObservacoes",
       resolverObservacaoParaTipo("editar", tipoProposta),
     );
-    preencherCampo("editarStatus", proposta.status);
+    preencherCampo("editarStatus", revisarEntrega ? "ENTREGUE" : proposta.status);
+    propostaEmConferencia = proposta;
+    window.dadosComerciaisQap?.preencherTransporte(formEditarProposta, proposta.transportadorQap);
+    const avisoConferencia = document.getElementById("qapAvisoConferencia");
+    avisoConferencia.hidden = !perfilComercialQap();
+    avisoConferencia.textContent = revisarEntrega
+      ? "Confira a lista abaixo. Adicione ou remova itens antes de salvar a entrega."
+      : proposta.itensConferidosEm ? "Itens conferidos para compras." : "Aguardando conferência dos itens para compras.";
     preencherCampo("editarColunaPersonalizada", proposta.colunaKanbanId || "");
     preencherCampo("editarPrioridade", proposta.prioridade);
     preencherCampo("editarDescricao", proposta.descricao);
@@ -1873,8 +2008,14 @@ async function abrirModalProposta(id, gerenciar = false) {
       });
     }
 
-    const modal = new bootstrap.Modal(document.getElementById("modalProposta"));
-
+    atualizarResumoQap(formEditarProposta);
+    const modalElemento = document.getElementById("modalProposta");
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElemento);
+    if (revisarEntrega) {
+      modalElemento.addEventListener("shown.bs.modal", () => {
+        avisoConferencia.scrollIntoView({ block: "nearest" });
+      }, { once: true });
+    }
     modal.show();
   } catch (error) {
     console.log(error);
@@ -1954,6 +2095,8 @@ function montarBodyEditarProposta() {
       ? Number(pegarValor("editarVendedor"))
       : null,
 
+    ...window.intermediacaoQap?.body("qapEditarIntermediacao"),
+    ...window.dadosComerciaisQap?.lerTransporte(formEditarProposta),
     itens: montarItensEditar(),
   };
 }
@@ -1978,6 +2121,22 @@ formEditarProposta.addEventListener("submit", async (e) => {
 
     if (!validarValorItens(body.itens)) {
       return;
+    }
+
+    const entregar = perfilComercialQap() && body.status === "ENTREGUE";
+    const conferir = entregar || e.submitter?.id === "qapConferirCompras";
+    if (conferir) {
+      const resultado = await Swal.fire({
+        title: entregar ? "Confirmar itens e entrega?" : "Confirmar itens para compras?",
+        text: body.itens.map(item => `${item.quantidade} × ${item.descricao.replace(/<[^>]+>/g, " ").trim()}`).join(" · "),
+        showCancelButton: true,
+        confirmButtonText: entregar ? "Confirmar entrega" : "Confirmar itens",
+        cancelButtonText: "Voltar e editar",
+      });
+      if (!resultado.isConfirmed) return;
+      body.confirmarConferenciaItens = true;
+      body.versaoConferencia = propostaEmConferencia?.updatedAt;
+      if (entregar) body.colunaKanbanId = null;
     }
 
     // Salva as demais alterações primeiro. Para faturar, o usuário
@@ -2333,4 +2492,22 @@ window.addEventListener('configuracao-sistema',({detail:c})=>{
  planoCriacao.destruir();planoEdicao.destruir();
  planoCriacao=window.criarPlanoRecebimento(document.getElementById('condicoesPagamento'),{sba:true});
  planoEdicao=window.criarPlanoRecebimento(document.getElementById('editarCondicoesPagamento'),{sba:true});
+});
+
+window.addEventListener("configuracao-sistema", ({ detail }) => {
+  if (detail.perfil !== "QAP" || colunaFaturada.dataset.status === "ENTREGUE") return;
+  document.querySelectorAll("[data-qap-resumo]").forEach(el => { el.hidden = false; });
+  atualizarResumoQap(formNovaProposta);
+  colunaFaturada.dataset.status = "ENTREGUE";
+  document.querySelector("#kanbanEtapaFinal h3").textContent = "Entregue";
+  const kpi = document.getElementById("kpiFaturadas");
+  const rotulo = Array.from(kpi.parentElement.children).find(el => /^faturadas$/i.test(el.textContent.trim()));
+  if (rotulo) rotulo.textContent = "Entregues";
+  document.querySelector('#status option[value="FATURADA"]').remove();
+  document.querySelector('#editarStatus option[value="FATURADA"]').replaceWith(new Option("Entregue", "ENTREGUE"));
+  document.getElementById("qapConferirCompras").hidden = false;
+  renderizarKanban(obterListaFiltrada());
+  atualizarKpis(obterListaFiltrada());
+  const propostaId = Number(new URLSearchParams(location.search).get("abrirQap"));
+  if (Number.isSafeInteger(propostaId) && propostaId > 0) abrirModalProposta(propostaId);
 });

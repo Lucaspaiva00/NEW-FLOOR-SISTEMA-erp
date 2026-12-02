@@ -4,17 +4,32 @@ import prisma from "../prisma";
 export const create = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = req.body;
-    if(req.configuracaoSistema?.composicaoCustos && body.dadosMaterial != null) {
+    const aceitaMaterial = req.configuracaoSistema?.composicaoCustos || req.configuracaoSistema?.perfil === "QAP";
+    if(aceitaMaterial && body.dadosMaterial != null) {
       const d=body.dadosMaterial;
       if(typeof d!=="object" || Array.isArray(d) || JSON.stringify(d).length>3000000 || (d.fotos && (!Array.isArray(d.fotos)||d.fotos.length>10||d.fotos.some((f:any)=>typeof f!=="string"||!/^data:image\/(jpeg|png|webp);base64,/.test(f))))) {
        res.status(400).json({error:"Cadastro de material inválido ou fotos acima do limite"});return;
+      }
+      if (req.configuracaoSistema?.perfil === "QAP" && d.chassis !== undefined) {
+        if (!Array.isArray(d.chassis) || d.chassis.length > 500 || d.chassis.some((chassi: unknown) =>
+          typeof chassi !== "string" || !/^[A-Z0-9]{1,40}$/.test(chassi))) {
+          res.status(400).json({ error: "Informe até 500 chassis válidos, com letras e números." });
+          return;
+        }
+        d.chassis = [...new Set(d.chassis)];
+      }
+      if (req.configuracaoSistema?.perfil === "QAP" && d.alternativasQap !== undefined &&
+        (!Array.isArray(d.alternativasQap) || d.alternativasQap.length > 100 || d.alternativasQap.some((codigo: unknown) =>
+          typeof codigo !== "string" || !codigo.trim() || codigo.length > 120))) {
+        res.status(400).json({ error: "Informe até 100 códigos de peças alternativas, com até 120 caracteres cada." });
+        return;
       }
       for(const key of ["custo","estoqueFisico","estoqueFiscal","preFaturado","disponivel"]){if(d[key]!==undefined && (!Number.isFinite(Number(d[key])) || Number(d[key])<0)){res.status(400).json({error:"Quantidade ou custo inválido"});return;}}
     }
     const empresaId = req.empresaId as number;
 
     const fornecedorId=Number(body.dadosMaterial?.fornecedorId||0);
-    if(req.configuracaoSistema?.perfil==='SBA' && fornecedorId){
+    if(aceitaMaterial && ["SBA", "QAP"].some(perfil => perfil === req.configuracaoSistema?.perfil) && fornecedorId){
       const fornecedor=await prisma.fornecedor.findFirst({where:{fornecedorid:fornecedorId,empresaId}});
       if(!fornecedor){res.status(400).json({error:'Fornecedor não encontrado nesta empresa.'});return;}
       body.dadosMaterial.fornecedor=fornecedor.nome;
@@ -33,7 +48,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       data: {
         empresaId,
         codigo: body.codigo,
-        dadosMaterial: req.configuracaoSistema?.composicaoCustos ? body.dadosMaterial : undefined,
+        dadosMaterial: aceitaMaterial ? body.dadosMaterial : undefined,
         nome: body.nome,
         categoria: body.categoria,
         descricao: body.descricao,
@@ -125,17 +140,32 @@ export const update = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const body = req.body;
-    if(req.configuracaoSistema?.composicaoCustos && body.dadosMaterial != null) {
+    const aceitaMaterial = req.configuracaoSistema?.composicaoCustos || req.configuracaoSistema?.perfil === "QAP";
+    if(aceitaMaterial && body.dadosMaterial != null) {
       const d=body.dadosMaterial;
       if(typeof d!=="object" || Array.isArray(d) || JSON.stringify(d).length>3000000 || (d.fotos && (!Array.isArray(d.fotos)||d.fotos.length>10||d.fotos.some((f:any)=>typeof f!=="string"||!/^data:image\/(jpeg|png|webp);base64,/.test(f))))) {
        res.status(400).json({error:"Cadastro de material inválido ou fotos acima do limite"});return;
+      }
+      if (req.configuracaoSistema?.perfil === "QAP" && d.chassis !== undefined) {
+        if (!Array.isArray(d.chassis) || d.chassis.length > 500 || d.chassis.some((chassi: unknown) =>
+          typeof chassi !== "string" || !/^[A-Z0-9]{1,40}$/.test(chassi))) {
+          res.status(400).json({ error: "Informe até 500 chassis válidos, com letras e números." });
+          return;
+        }
+        d.chassis = [...new Set(d.chassis)];
+      }
+      if (req.configuracaoSistema?.perfil === "QAP" && d.alternativasQap !== undefined &&
+        (!Array.isArray(d.alternativasQap) || d.alternativasQap.length > 100 || d.alternativasQap.some((codigo: unknown) =>
+          typeof codigo !== "string" || !codigo.trim() || codigo.length > 120))) {
+        res.status(400).json({ error: "Informe até 100 códigos de peças alternativas, com até 120 caracteres cada." });
+        return;
       }
       for(const key of ["custo","estoqueFisico","estoqueFiscal","preFaturado","disponivel"]){if(d[key]!==undefined && (!Number.isFinite(Number(d[key])) || Number(d[key])<0)){res.status(400).json({error:"Quantidade ou custo inválido"});return;}}
     }
     const empresaId = req.empresaId as number;
 
     const fornecedorId=Number(body.dadosMaterial?.fornecedorId||0);
-    if(req.configuracaoSistema?.perfil==='SBA' && fornecedorId){
+    if(aceitaMaterial && ["SBA", "QAP"].some(perfil => perfil === req.configuracaoSistema?.perfil) && fornecedorId){
       const fornecedor=await prisma.fornecedor.findFirst({where:{fornecedorid:fornecedorId,empresaId}});
       if(!fornecedor){res.status(400).json({error:'Fornecedor não encontrado nesta empresa.'});return;}
       body.dadosMaterial.fornecedor=fornecedor.nome;
@@ -147,7 +177,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       },
       data: {
         codigo: body.codigo,
-        dadosMaterial: req.configuracaoSistema?.composicaoCustos ? body.dadosMaterial : undefined,
+        dadosMaterial: aceitaMaterial ? body.dadosMaterial : undefined,
         nome: body.nome,
         categoria: body.categoria,
         descricao: body.descricao,

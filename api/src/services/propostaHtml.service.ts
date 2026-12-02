@@ -1,3 +1,4 @@
+import { gerarHtmlQap } from "./propostaQapHtml.service";
 import { gerarHtmlSba } from "./orcamentoSbaHtml.service";
 import { resolverConfiguracao } from "./configuracaoSistema.service";
 import fs from "fs";
@@ -745,6 +746,10 @@ export async function gerarHtmlProposta({
   itens,
   template,
 }: DadosProposta): Promise<string> {
+  if (resolverConfiguracao(proposta.empresa?.configuracaoSistema).perfil === "QAP") {
+    const logo = proposta.empresa?.logo;
+    return gerarHtmlQap(proposta, cliente, itens, await resolverImagemSrc(logo, caminhoAssetPublico("assets", "logo-qap.jpg")));
+  }
   if (usarModeloPdfSba(proposta.empresa)) return gerarHtmlSba(proposta, cliente, itens);
   const corPrimaria = template?.corPrimaria || "#111827";
 

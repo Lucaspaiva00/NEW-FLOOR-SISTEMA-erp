@@ -26,6 +26,7 @@ model Empresa {
 
   arquivosFiscais        ArquivoFiscal[]
   fornecedores           Fornecedor[]
+  mecanicos              Mecanico[]
   usuarios               Usuario[]
   clientes               Cliente[]
   servicos                Servico[]
@@ -149,7 +150,25 @@ model Servico {
   @@index([empresaId])
 }
 
+model Mecanico {
+  id Int @id @default(autoincrement())
+  empresaId Int
+  empresa Empresa @relation(fields: [empresaId], references: [empresaid])
+  nome String
+  cnpj String
+  comissao Decimal @db.Decimal(5,2)
+
+  @@unique([empresaId, cnpj])
+}
+
 model Proposta {
+  intermediacaoMecanico Json?
+  criadorComercialNome String?
+  itensConferidosEm DateTime?
+  dataEntregaQap DateTime?
+  retornoQap Json?
+  custosRealizadosQap Json?
+  transportadorQap Json?
   valorLiquidoFinanceiro Decimal? @db.Decimal(14,2)
   contatoDestinatario String?
   emailsDestinatarios Json?
@@ -208,6 +227,7 @@ model Proposta {
   @@unique([empresaId, numero])
   @@index([empresaId])
   @@index([colunaKanbanId])
+  @@index([empresaId, dataEntregaQap])
 }
 
 model ColunaKanban {
@@ -225,6 +245,9 @@ model ColunaKanban {
 }
 
 model ItemProposta {
+  cotacoesQap Json?
+  custoComercial Decimal? @db.Decimal(10,2)
+  precoBaseComercial Decimal? @db.Decimal(10,2)
   itempropostaid Int      @id @default(autoincrement())
   codigo         String?
   descricao      String
@@ -356,6 +379,7 @@ enum StatusProposta {
   EXECUTANDO
   ESPECIAIS
   FATURADA
+  ENTREGUE
   RECUSADA
   CANCELADA
 }
