@@ -143,7 +143,7 @@ async function carregarServicos() {
     servicos = await response.json();
   } catch (error) {
     console.log(error);
-    alert("Erro ao carregar serviços.");
+    alert(perfilComercialQap() ? "Erro ao carregar produtos." : "Erro ao carregar serviços.");
   }
 }
 
@@ -280,6 +280,7 @@ function textoParaHtmlObservacao(texto) {
 }
 
 function tituloObservacaoPorTipo(tipo) {
+  if (perfilComercialQap()) return "Observações da proposta";
   return tipo === "SISTEMA" ? "Observações Sistema" : "Observações Serviços";
 }
 
@@ -1078,7 +1079,7 @@ function adicionarItemProposta(item = null) {
             <div class="row">
 
                 <div class="col-md-5 mb-3">
-                    <label>Serviço</label>
+                    <label>${perfilComercialQap() ? "Produto" : "Serviço"}</label>
                     <select class="form-control premium-input-light servico-select">
                         ${montarOptionsServicos(servicoId)}
                     </select>
@@ -1208,7 +1209,7 @@ function adicionarItemEditar(item = null) {
             <div class="row">
 
                 <div class="col-md-5 mb-3">
-                    <label>Serviço</label>
+                    <label>${perfilComercialQap() ? "Produto" : "Serviço"}</label>
                     <select class="form-control premium-input-light servico-select">
                         ${montarOptionsServicos(servicoId)}
                     </select>
@@ -1706,6 +1707,7 @@ function atualizarTotalProposta() {
 }
 
 async function preencherPropostaMock() {
+  if (perfilComercialQap()) return;
   const sufixo = Date.now().toString().slice(-4);
 
   preencherCampo("titulo", `Proposta Mock ${sufixo}`);
@@ -2496,6 +2498,13 @@ window.addEventListener('configuracao-sistema',({detail:c})=>{
 
 window.addEventListener("configuracao-sistema", ({ detail }) => {
   if (detail.perfil !== "QAP" || colunaFaturada.dataset.status === "ENTREGUE") return;
+  for (const id of ["tipoProposta", "editarTipoProposta"]) {
+    // Mantém o valor legado esperado pela API para propostas com itens de catálogo.
+    document.getElementById(id).replaceChildren(new Option("Produtos", "SERVICOS"));
+  }
+  document.getElementById("btnMockProposta").hidden = true;
+  atualizarLabelObservacoes("SERVICOS", "labelObservacoes");
+  atualizarLabelObservacoes("SERVICOS", "labelEditarObservacoes");
   document.querySelectorAll("[data-qap-resumo]").forEach(el => { el.hidden = false; });
   atualizarResumoQap(formNovaProposta);
   colunaFaturada.dataset.status = "ENTREGUE";
