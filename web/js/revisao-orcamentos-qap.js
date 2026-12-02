@@ -84,6 +84,20 @@ function montarCamposOrcamentoQap() {
     $(ancora).closest(".proposal-total").before(campos);
     campos.addEventListener("input", () => atualizarResumoQap($(id)));
   }
+  for (const [forma, condicao, prefixo] of [["formaPagamento","condicoesPagamento",""], ["editarFormaPagamento","editarCondicoesPagamento","Editar"]]) {
+    const campo = $(forma);
+    const bloco = document.createElement("div");
+    bloco.className = "col-12 my-2";
+    bloco.innerHTML = '<fieldset><legend class="fs-6">Condições sugeridas</legend><div class="d-flex flex-wrap gap-2" data-qap-opcoes></div></fieldset>';
+    bloco.id = "qapCondicoes" + prefixo;
+    grupo(condicao).after(bloco);
+    bloco.addEventListener("click", e => {
+      const botao = e.target.closest("[data-qap-forma]");
+      if (!botao) return;
+      campo.value = botao.dataset.qapForma;
+      $(condicao).value = botao.dataset.qapDetalhe;
+    });
+  }
   const form = $("formNovaProposta");
   const [dados, equipe, produtos, finalizacao] = form.querySelectorAll(".form-step");
   dados.querySelector(".section-title").textContent = "Dados do cliente";
@@ -184,4 +198,37 @@ function descontoOrcamentoQap(prefixo = "") {
     descontoTotalQap: desconto,
     justificativaDescontoQap: document.getElementById("qapJustificativa" + prefixo)?.value.trim() || "",
   };
+}
+
+
+function opcoesPagamentoOrcamentoQap(produtos, custo, frete, mecanico) {
+  if (produtos <= 0) return [];
+  const markup = custo > 0 ? produtos / custo / (mecanico ? 1.05 : 1) : 0;
+  const desconto = markup >= 1.55 ? 5 : 3;
+  const cartao = produtos >= 1000 ? 10 : 5;
+  const boletos = [[3000, [28,56,84,112]], [1000, [28,56,84]], [800, [28,42,56]], [450, [28,56]],
+    [350, [28]], [250, [21]], [100, [14]], [0, [7]]];
+  const prazos = boletos.find(([minimo]) => produtos > minimo)[1];
+  const totalVista = Math.round((produtos * (100 - desconto))) / 100 + frete;
+  return [
+    ["À vista", `À vista com ${desconto}% de desconto · ${moeda(totalVista)}`],
+    ["Cartão de crédito", `Até ${cartao} vezes no cartão de crédito`],
+    ["Boleto", `Boleto em ${prazos.join(" / ")} dias`],
+  ];
+}
+
+function atualizarOpcoesOrcamentoQap(prefixo, produtos, custo, frete, mecanico) {
+  const bloco = document.getElementById("qapCondicoes" + prefixo);
+  if (!bloco) return;
+  const opcoes = opcoesPagamentoOrcamentoQap(produtos, custo, frete, mecanico);
+  bloco.hidden = !opcoes.length;
+  bloco.querySelector("[data-qap-opcoes]").replaceChildren(...opcoes.map(([forma, detalhe]) => {
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "btn btn-outline-secondary btn-sm";
+    botao.dataset.qapForma = forma;
+    botao.dataset.qapDetalhe = detalhe;
+    botao.textContent = detalhe;
+    return botao;
+  }));
 }

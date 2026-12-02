@@ -1556,6 +1556,9 @@ function atualizarResumoQap(form) {
   }
   subtotal -= Math.round(descontoOrcamentoQap(editando ? "Editar" : "").descontoTotalQap * 100);
   if (total) total.textContent = moeda((subtotal + frete) / 100);
+  const intermediacao = window.intermediacaoQap?.body(editando ? "qapEditarIntermediacao" : "qapNovaIntermediacao");
+  atualizarOpcoesOrcamentoQap(editando ? "Editar" : "", subtotal / 100, custo / 100, frete / 100, Boolean(intermediacao?.intermediacaoMecanico));
+
   if (markup) markup.textContent = incompleto ? "—" : formatarMarkupQap(subtotal, custo);
 }
 
