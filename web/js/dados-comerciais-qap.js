@@ -57,22 +57,6 @@
     atualizar();
   }
 
-  function montarTransporte(form) {
-    const frete = form.querySelector('#frete, #editarFrete');
-    if (!frete) return;
-    const bloco = document.createElement('fieldset');
-    bloco.className = 'col-12 mt-3 qap-transporte';
-    bloco.innerHTML = `<legend class="fs-6">Transportador</legend><div class="row g-2">
-      <label class="col-md-5">Nome<input class="form-control" data-transporte="nome" maxlength="200"></label>
-      <label class="col-md-4">Frete por conta<select class="form-control" data-transporte="fretePorConta">
-        <option value="">Selecione</option><option value="CIF">Remetente (CIF)</option>
-        <option value="FOB">Destinatário (FOB)</option><option>Sem frete</option>
-      </select></label>
-      <label class="col-md-3">Volumes<input class="form-control" type="number" min="0" max="999999" step="1" data-transporte="volumes"></label>
-    </div>`;
-    frete.closest('.row').append(bloco);
-  }
-
   window.dadosComerciaisQap = {
     montarCotacoes,
     limparCotacoes(item) {
@@ -87,23 +71,5 @@
           prazo: prazo.value, disponibilidade: disponibilidade.value.trim(), selecionada: escolha.checked };
       }) };
     },
-    lerTransporte(form) {
-      const campos = form.querySelectorAll('[data-transporte]');
-      return campos.length ? { transportadorQap: Object.fromEntries(
-        Array.from(campos, campo => [campo.dataset.transporte, campo.value]),
-      ) } : {};
-    },
-    preencherTransporte(form, dados) {
-      for (const campo of form.querySelectorAll('[data-transporte]')) {
-        campo.value = dados?.[campo.dataset.transporte] ?? '';
-      }
-    },
   };
-  window.addEventListener('configuracao-sistema', ({ detail }) => {
-    if (detail.perfil !== 'QAP' || document.querySelector('.qap-transporte')) return;
-    for (const id of ['formNovaProposta', 'formEditarProposta']) {
-      const form = document.getElementById(id);
-      if (form) montarTransporte(form);
-    }
-  });
 })();

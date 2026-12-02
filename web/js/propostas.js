@@ -1849,7 +1849,6 @@ function montarBodyNovaProposta() {
     vendedorId: pegarValor("vendedor") ? Number(pegarValor("vendedor")) : null,
 
     ...window.intermediacaoQap?.body("qapNovaIntermediacao"),
-    ...window.dadosComerciaisQap?.lerTransporte(formNovaProposta),
     itens,
   };
 }
@@ -1974,7 +1973,6 @@ async function abrirModalProposta(id, gerenciar = false, revisarEntrega = false)
     );
     preencherCampo("editarStatus", revisarEntrega || proposta.status);
     propostaEmConferencia = proposta;
-    window.dadosComerciaisQap?.preencherTransporte(formEditarProposta, proposta.transportadorQap);
     const avisoConferencia = document.getElementById("qapAvisoConferencia");
     avisoConferencia.hidden = !perfilComercialQap();
     avisoConferencia.textContent = revisarEntrega === "EXECUTANDO"
@@ -2118,7 +2116,6 @@ function montarBodyEditarProposta() {
       : null,
 
     ...window.intermediacaoQap?.body("qapEditarIntermediacao"),
-    ...window.dadosComerciaisQap?.lerTransporte(formEditarProposta),
     itens: montarItensEditar(),
   };
 }
