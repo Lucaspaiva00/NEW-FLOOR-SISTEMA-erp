@@ -35,30 +35,7 @@ function montarCamposOrcamentoQap() {
   const grupo = id => $(id).closest(".form-field, [class^='col-']");
   const editar = $("editarClienteId");
   if (["ADMIN", "SUPER_ADMIN"].includes(usuarioLogado?.usuario?.role || usuarioLogado?.role)) {
-    const botao = document.createElement("button");
-    botao.type = "button";
-    botao.className = "btn btn-outline-secondary btn-sm";
-    botao.textContent = "Limite de desconto";
-    $("qapAcoesKanban").append(botao);
-    botao.onclick = async () => {
-      const resultado = await Swal.fire({
-        title: "Limite de desconto da equipe",
-        input: "number", inputValue: window.__configuracaoSistema?.qapDescontoPct ?? 3,
-        inputAttributes: {min: "0", max: "100", step: ".01"},
-        showCancelButton: true, confirmButtonText: "Salvar", cancelButtonText: "Cancelar",
-      });
-      if (!resultado.isConfirmed) return;
-      try {
-        const limite = Number(resultado.value);
-        const res = await fetch(API_URL + "/propostas/qap/limite-desconto", {
-          method: "PATCH", headers: {Authorization: `Bearer ${token}`, "Content-Type": "application/json"},
-          body: JSON.stringify({limite}),
-        });
-        if (!res.ok) throw Error("Não foi possível salvar o limite de desconto.");
-        window.__configuracaoSistema.qapDescontoPct = limite;
-        toastSucesso("Limite de desconto atualizado.");
-      } catch (error) { toastErro(error.message); }
-    };
+    montarFilaDescontosQap($("qapAcoesKanban"));
   }
   $("qapConferirCompras").textContent = "Confirmar itens comprados";
   for (const [cliente, vendedor, prefixo] of [[$("clienteId"), $("vendedor"), ""], [editar, $("editarVendedor"), "Editar"]]) {
@@ -88,6 +65,20 @@ function montarCamposOrcamentoQap() {
     campos.className = "row g-3 my-2";
     campos.innerHTML = `<label class="col-md-4">Desconto total (R$)<input id="qapDesconto${prefixo}" class="form-control" type="number" min="0" step=".01"></label>
       <label class="col-md-8">Justificativa do desconto<input id="qapJustificativa${prefixo}" class="form-control" maxlength="500"></label>`;
+    const ajuda = document.createElement("p");
+    ajuda.className = "col-12 small text-muted mb-0";
+    if (prefixo) {
+      ajuda.id = "qapStatusDesconto";
+      const pedir = document.createElement("button");
+      pedir.type = "button";
+      pedir.id = "qapPedirDesconto";
+      pedir.className = "btn btn-outline-primary btn-sm";
+      pedir.textContent = "Pedir autorização de desconto";
+      campos.append(ajuda, pedir);
+    } else {
+      ajuda.textContent = "Vendedores podem conceder até 3%. Para pedir um percentual maior, salve o orçamento e abra a edição.";
+      campos.append(ajuda);
+    }
     $(ancora).closest(".proposal-total").before(campos);
     campos.addEventListener("input", () => atualizarResumoQap($(id)));
   }
@@ -173,6 +164,7 @@ function atualizarExigenciasOrcamentoQap() {
 }
 
 function preencherDadosOrcamentoQap(proposta) {
+  prepararSolicitacaoDescontoQap(proposta);
   document.getElementById("qapDescontoEditar").value = proposta.descontoTotalQap || "";
   document.getElementById("qapJustificativaEditar").value = proposta.justificativaDescontoQap || "";
   document.getElementById("qapEntregaEditar").value = proposta.localEntregaQap || "";

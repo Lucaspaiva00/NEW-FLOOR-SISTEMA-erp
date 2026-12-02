@@ -1,4 +1,4 @@
-import { validarDescontoQap } from "../services/descontoQap.service";
+import { baseAutorizacaoQap, LIMITE_VENDEDOR_QAP, SolicitacaoDescontoQap, validarDescontoQap } from "../services/descontoQap.service";
 import { cotacaoEscolhidaQap, normalizarCotacoesQap, normalizarTransportadorQap } from "../services/dadosComerciaisQap.service";
 import {contatosCliente,destinatariosCliente} from "../services/clienteContatos.service";
 import {enviarOriginalJose} from "./ctpropostaPdfJose";
@@ -297,11 +297,11 @@ export const create = async (req: Request, res: Response): Promise<void> => {
     const adminQap = ["ADMIN", "SUPER_ADMIN"].includes(req.usuario!.role);
     if (qap) {
       if (!body.clienteId) { res.status(400).json({error:"Selecione o cliente."}); return; }
-      await precificarItensQap(prisma, req.empresaId!, body.itens, body.intermediacaoMecanico, undefined, adminQap, req.configuracaoSistema?.qapDescontoPct);
+      await precificarItensQap(prisma, req.empresaId!, body.itens, body.intermediacaoMecanico, undefined, adminQap, LIMITE_VENDEDOR_QAP);
     }
     const numeroAutomatico = await gerarNumeroAutomaticoProposta(req.empresaId as number);
 
-    const descontoQap = qap ? validarDescontoQap(body.itens, body.descontoTotalQap, body.justificativaDescontoQap, adminQap, req.configuracaoSistema?.qapDescontoPct) : undefined;
+    const descontoQap = qap ? validarDescontoQap(body.itens, body.descontoTotalQap, body.justificativaDescontoQap, adminQap, LIMITE_VENDEDOR_QAP) : undefined;
     const subtotal = body.composicaoCustos?.versao===2 ? body.composicaoCustos.preco : (body.itens || []).reduce(
       (total: number, item: any) => total + Number(item.subtotal || 0),
       0,
@@ -550,10 +550,19 @@ export const update = async (req: Request, res: Response): Promise<void> => {
     if (qap && temItensNoBody) {
       await precificarItensQap(tx, req.empresaId!, body.itens,
         body.intermediacaoMecanico === undefined ? propostaAtual.intermediacaoMecanico : body.intermediacaoMecanico,
-        propostaAtual.propostaid, adminQap, req.configuracaoSistema?.qapDescontoPct);
+        propostaAtual.propostaid, adminQap, LIMITE_VENDEDOR_QAP);
     }
-    const descontoQap = qap && temItensNoBody ? validarDescontoQap(body.itens, body.descontoTotalQap ?? propostaAtual.descontoTotalQap,
-      body.justificativaDescontoQap ?? propostaAtual.justificativaDescontoQap, adminQap, req.configuracaoSistema?.qapDescontoPct) : undefined;
+    const solicitacao = propostaAtual.solicitacaoDescontoQap as SolicitacaoDescontoQap | null;
+    if (qap && solicitacao?.status === "PENDENTE" && body.status &&
+      !["PENDENTE", "RASCUNHO", "APROVADA_FINANCEIRO"].includes(body.status)) {
+      throw Error("Aguarde a decisão do administrador sobre o desconto antes de avançar o orçamento.");
+    }
+    const totalDescontoInformado = body.descontoTotalQap ?? propostaAtual.descontoTotalQap;
+    const comAutorizacao = qap && temItensNoBody && solicitacao?.status === "APROVADA" &&
+      Number(totalDescontoInformado) === solicitacao.valor &&
+      solicitacao.base === baseAutorizacaoQap(Number(body.clienteId ?? propostaAtual.clienteId), body.itens);
+    const descontoQap = qap && temItensNoBody ? validarDescontoQap(body.itens, totalDescontoInformado,
+      body.justificativaDescontoQap ?? propostaAtual.justificativaDescontoQap, adminQap || comAutorizacao, LIMITE_VENDEDOR_QAP) : undefined;
     if (conferirItens && (body.status ?? propostaAtual.status) !== "ENTREGUE") {
       if (!["APROVADA", "EXECUTANDO"].includes(body.status ?? propostaAtual.status)) {
         throw Error("A proposta precisa estar aprovada para liberar os itens para compras.");

@@ -163,6 +163,7 @@ model Mecanico {
 }
 
 model Proposta {
+  solicitacaoDescontoQap Json?
   descontoTotalQap Decimal? @db.Decimal(14, 2)
   justificativaDescontoQap String?
   localEntregaQap String?

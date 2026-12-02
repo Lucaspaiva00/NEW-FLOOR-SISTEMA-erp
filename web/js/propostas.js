@@ -1512,7 +1512,7 @@ function calcularSubtotalItem(item) {
   }
   if (perfilComercialQap()) {
     const campo = item.querySelector(".item-desconto");
-    const taxa = window.__configuracaoSistema?.qapDescontoPct ?? 3;
+    const taxa = 3;
     const limite = Math.floor(quantidade * valorUnitario * taxa + 1e-8) / 100;
     const admin = ["ADMIN", "SUPER_ADMIN"].includes(usuarioLogado?.usuario?.role || usuarioLogado?.role);
     if (admin) campo.removeAttribute("max");

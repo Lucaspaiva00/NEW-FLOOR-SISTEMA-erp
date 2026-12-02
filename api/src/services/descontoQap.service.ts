@@ -20,3 +20,34 @@ export function validarDescontoQap(
   if (descontos.gt(0) && !justificativaDescontoQap) throw new ErroPrecoQap("Informe a justificativa do desconto.");
   return { descontoTotalQap, justificativaDescontoQap: descontos.gt(0) ? justificativaDescontoQap : null };
 }
+
+export const LIMITE_VENDEDOR_QAP = 3;
+
+type ItemBaseDesconto = {
+  servicoId?: unknown;
+  quantidade: unknown;
+  valorUnitario: unknown;
+  desconto?: unknown;
+  acrescimo?: unknown;
+};
+
+export function baseAutorizacaoQap(clienteId: number, itens: ItemBaseDesconto[]) {
+  return JSON.stringify([clienteId, itens.map(i => [
+    Number(i.servicoId ?? 0), Number(i.quantidade), Number(i.valorUnitario),
+    Number(i.desconto ?? 0), Number(i.acrescimo ?? 0),
+  ].join(":")).sort()]);
+}
+
+export type SolicitacaoDescontoQap = {
+  status: "PENDENTE" | "APROVADA" | "REJEITADA";
+  percentual: number;
+  valor: number;
+  descontoAcumulado: number;
+  justificativa: string;
+  base: string;
+  solicitanteId: number;
+  solicitante: string;
+  criadoEm: string;
+  decididoPor?: string;
+  decididoEm?: string;
+};

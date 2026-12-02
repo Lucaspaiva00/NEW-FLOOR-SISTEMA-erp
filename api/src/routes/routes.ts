@@ -1,3 +1,4 @@
+import * as descontoQap from "../controller/ctdescontoQap";
 import * as relatorioQap from "../controller/ctrelatorioQap";
 import * as operacaoQap from "../controller/ctoperacaoQap";
 import { atalhoBoletoSantander, baixarBoletoSantander, processarBoletoSantander } from "../controller/ctboletoSantander";
@@ -173,7 +174,9 @@ routes.route("/propostas/dashboard").get(auth, proposta.dashboard);
 routes.get("/dashboard/qap", auth, mecanico.apenasQap, dashboardQap);
 routes.get("/qap/relatorio-vendas", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN", "FINANCEIRO"]), relatorioQap.vendas);
 routes.get("/propostas/qap/operacao", auth, mecanico.apenasQap, operacaoQap.listar);
-routes.patch("/propostas/qap/limite-desconto", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN"]), operacaoQap.atualizarLimiteDesconto);
+routes.get("/propostas/qap/descontos", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN"]), descontoQap.filaDescontosQap);
+routes.post("/propostas/qap/descontos/:id", auth, mecanico.apenasQap, requireRole(["VENDEDOR", "ADMIN", "SUPER_ADMIN"]), descontoQap.solicitarDescontoQap);
+routes.patch("/propostas/qap/descontos/:id", auth, mecanico.apenasQap, requireRole(["ADMIN", "SUPER_ADMIN"]), descontoQap.decidirDescontoQap);
 routes.patch("/propostas/qap/compras/item/:id", auth, mecanico.apenasQap, operacaoQap.marcarItemComprado);
 routes.patch("/propostas/qap/operacao/:id", auth, mecanico.apenasQap, operacaoQap.atualizar);
 routes.get("/servicos/qap/ultima-cotacao/:id", auth, mecanico.apenasQap, operacaoQap.ultimaCotacao);
