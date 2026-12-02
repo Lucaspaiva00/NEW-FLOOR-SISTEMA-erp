@@ -897,9 +897,9 @@ function iniciarSortableKanban() {
 
         if (!propostaId) return;
 
-        if (novoStatus === "ENTREGUE" && statusAnterior !== "ENTREGUE") {
+        if ((novoStatus === "ENTREGUE" || (perfilComercialQap() && novoStatus === "EXECUTANDO")) && statusAnterior !== novoStatus) {
           renderizarKanban(obterListaFiltrada());
-          await abrirModalProposta(propostaId, false, true);
+          await abrirModalProposta(propostaId, false, novoStatus);
           return;
         }
 
@@ -933,7 +933,7 @@ function iniciarSortableKanban() {
 
         if (!ok) {
           renderizarKanban(obterListaFiltrada());
-          alert("Erro ao atualizar a proposta.");
+          if (!perfilComercialQap() || novaColunaId) alert("Erro ao atualizar a proposta.");
           return;
         }
 
@@ -976,6 +976,10 @@ async function atualizarStatusProposta(id, status) {
     }),
   });
 
+  if (!response.ok && perfilComercialQap()) {
+    const erro = await response.json().catch(() => null);
+    toastErro(erro?.error || "Não foi possível alterar a etapa.");
+  }
   return response.ok;
 }
 
@@ -1476,6 +1480,20 @@ function calcularSubtotalItem(item) {
   if (campoSubtotal) {
     campoSubtotal.value = subtotal.toFixed(2);
   }
+  if (perfilComercialQap()) {
+    const campo = item.querySelector(".item-desconto");
+    const limite = Math.floor((quantidade * valorUnitario * 3 + 1e-8)) / 100;
+    campo.max = limite.toFixed(2);
+    campo.setCustomValidity(desconto > limite ? "Desconto máximo de 3% do item." : "");
+    let aviso = campo.parentElement.querySelector(".qap-limite-desconto");
+    if (!aviso) {
+      aviso = document.createElement("small");
+      aviso.className = "qap-limite-desconto";
+      campo.after(aviso);
+    }
+    aviso.textContent = `Máximo 3% · ${moeda(limite)}`;
+    item.querySelector(".item-detalhes")?.parentElement.setAttribute("hidden", "");
+  }
   const resumo = item.querySelector(".qap-resumo-item");
   if (resumo) {
     const custo = custoUnitarioItemQap(item);
@@ -1954,12 +1972,14 @@ async function abrirModalProposta(id, gerenciar = false, revisarEntrega = false)
       "editarObservacoes",
       resolverObservacaoParaTipo("editar", tipoProposta),
     );
-    preencherCampo("editarStatus", revisarEntrega ? "ENTREGUE" : proposta.status);
+    preencherCampo("editarStatus", revisarEntrega || proposta.status);
     propostaEmConferencia = proposta;
     window.dadosComerciaisQap?.preencherTransporte(formEditarProposta, proposta.transportadorQap);
     const avisoConferencia = document.getElementById("qapAvisoConferencia");
     avisoConferencia.hidden = !perfilComercialQap();
-    avisoConferencia.textContent = revisarEntrega
+    avisoConferencia.textContent = revisarEntrega === "EXECUTANDO"
+      ? "Confira as quantidades e escolha o fornecedor de cada peça antes de aprovar para compra."
+      : revisarEntrega
       ? "Confira a lista abaixo. Adicione ou remova itens antes de salvar a entrega."
       : proposta.itensConferidosEm ? "Itens conferidos para compras." : "Aguardando conferência dos itens para compras.";
     preencherCampo("editarColunaPersonalizada", proposta.colunaKanbanId || "");
@@ -2126,7 +2146,7 @@ formEditarProposta.addEventListener("submit", async (e) => {
     }
 
     const entregar = perfilComercialQap() && body.status === "ENTREGUE";
-    const conferir = entregar || e.submitter?.id === "qapConferirCompras";
+    const conferir = entregar || (perfilComercialQap() && (body.status === "EXECUTANDO" || e.submitter?.id === "qapConferirCompras"));
     if (conferir) {
       const resultado = await Swal.fire({
         title: entregar ? "Confirmar itens e entrega?" : "Confirmar itens para compras?",
@@ -2138,7 +2158,8 @@ formEditarProposta.addEventListener("submit", async (e) => {
       if (!resultado.isConfirmed) return;
       body.confirmarConferenciaItens = true;
       body.versaoConferencia = propostaEmConferencia?.updatedAt;
-      if (entregar) body.colunaKanbanId = null;
+      if (!entregar) body.status = "EXECUTANDO";
+      body.colunaKanbanId = null;
     }
 
     // Salva as demais alterações primeiro. Para faturar, o usuário
@@ -2468,7 +2489,7 @@ async function atualizarDestinatarios(prefixo,clienteId,proposta={}) {
  }
 }
 window.addEventListener("configuracao-sistema",({detail:c})=>{
- if(c.textoEscopo){const el=document.getElementById("escopo");if(el&&!el.value)el.value=c.textoEscopo;}
+ if(c.perfil !== "QAP" && c.textoEscopo){const el=document.getElementById("escopo");if(el&&!el.value)el.value=c.textoEscopo;}
  if(!c.selecionarDestinatario)return;
  for(const prefixo of ["","editar"]) {
  const cliente=document.getElementById(prefixo?"editarClienteId":"clienteId");if(!cliente)continue;
@@ -2503,6 +2524,29 @@ window.addEventListener("configuracao-sistema", ({ detail }) => {
     document.getElementById(id).replaceChildren(new Option("Produtos", "SERVICOS"));
   }
   document.getElementById("btnMockProposta").hidden = true;
+  for (const id of ["subtitulo", "prioridade", "escopo", "editorObservacoes", "observacoesInternas",
+    "editarSubtitulo", "editarPrioridade", "editarEscopo", "editorEditarObservacoes", "editarObservacoesInternas"]) {
+    const campo = document.getElementById(id);
+    const grupo = campo?.closest(".form-field, [class^='col-']");
+    if (grupo) grupo.hidden = true;
+  }
+  document.querySelector("#editarMotivoRecusa")?.closest(".form-section")?.querySelector(".section-title")
+    ?.replaceChildren("Motivo da recusa");
+  const kpiCompras = document.getElementById("kpiExecutando");
+  const rotuloCompras = Array.from(kpiCompras.parentElement.children).find(el => /^executando$/i.test(el.textContent.trim()));
+  if (rotuloCompras) rotuloCompras.textContent = "Aprovadas para compra";
+  document.querySelector("#colunaExecutando").closest(".kanban-column")?.querySelector("h3")
+    ?.replaceChildren("Aprovado para compra");
+  for (const opcao of document.querySelectorAll('option[value="EXECUTANDO"]')) {
+    opcao.textContent = "Aprovado para compra";
+  }
+  document.querySelector('#status option[value="EXECUTANDO"]')?.remove();
+  const compras = document.createElement("a");
+  compras.href = "compras-qap.html";
+  compras.className = "btn btn-outline-primary btn-sm";
+  compras.textContent = "Compras por fornecedor";
+  document.querySelector("#colunaExecutando").before(compras);
+
   atualizarLabelObservacoes("SERVICOS", "labelObservacoes");
   atualizarLabelObservacoes("SERVICOS", "labelEditarObservacoes");
   document.querySelectorAll("[data-qap-resumo]").forEach(el => { el.hidden = false; });

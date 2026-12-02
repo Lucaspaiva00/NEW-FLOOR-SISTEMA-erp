@@ -48,7 +48,15 @@
       const realizado = r ? p.receita - r.pecas - r.frete - r.vendedor - (r.mecanico ?? p.comissaoMecanico) : null;
       detalhe.append(el('p', `Resultado previsto: ${moeda.format(previsto)} · Realizado: ${realizado == null ? 'Aguardando custos reais' : moeda.format(realizado)}${realizado == null ? '' : ` · Diferença: ${moeda.format(realizado - previsto)}`}`));
       const form = el('form');
-      campo(form, 'pecas', 'Custo real das peças', 'number', r?.pecas);
+      campo(form, 'pecas', 'Custo total pago pelas peças (quando não discriminado)', 'number', r?.pecas ?? p.custoPrevisto);
+      for (const grupo of p.grupos) {
+        for (const item of grupo.itens) {
+          const nome = new DOMParser().parseFromString(item.descricao || '', 'text/html').body.textContent;
+          const id = `custoItem${item.ordem}`;
+          campo(form, id, `${nome} · valor pago por unidade`, 'number', r?.itens?.[item.ordem]);
+          form.elements.namedItem(id).required = false;
+        }
+      }
       campo(form, 'frete', 'Frete pago', 'number', r?.frete);
       campo(form, 'vendedor', 'Comissão paga ao vendedor', 'number', r?.vendedor);
       campo(form, 'mecanico', 'Comissão paga ao mecânico', 'number', r?.mecanico ?? p.comissaoMecanico);

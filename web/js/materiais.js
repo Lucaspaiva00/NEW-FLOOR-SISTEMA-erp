@@ -44,12 +44,66 @@ const tabelas=["vista","28","35","padrao"];
 const modos=Object.fromEntries(tabelas.map(k=>[k,"margem"]));
 const moeda=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const percentual=v=>Number.isFinite(v)?v.toLocaleString("pt-BR",{maximumFractionDigits:2})+"%":"—";
+function prepararAbasQap() {
+ const secoes = ["identificacao", "organizacao", "fiscal", "quantidades"].map($);
+ const precos = document.querySelector(".price-section");
+ const paineis = [...secoes, precos];
+ precos.querySelector(".price-grid").style.gridTemplateColumns = "minmax(0, 1fr)";
+ const nave = document.createElement("div");
+ nave.className = "d-flex flex-wrap gap-2 mb-3";
+ nave.setAttribute("aria-label", "Seções do produto");
+ const nomes = ["Identificação", "Fornecedores", "Fiscal", "Quantidades", "Custos e preço"];
+ const exibir = indice => {
+  paineis.forEach((painel, i) => { painel.hidden = i !== indice; });
+  document.querySelector(".material-editor").style.display = indice === 4 ? "none" : "";
+  document.querySelector(".material-note").hidden = indice !== 3;
+  Array.from(nave.children).forEach((btn, i) => {
+   btn.classList.toggle("primary", i === indice);
+   btn.setAttribute("aria-pressed", String(i === indice));
+  });
+ };
+ nomes.forEach((nome, i) => {
+  const botao = document.createElement("button");
+  botao.type = "button";
+  botao.className = "material-button";
+  botao.textContent = nome;
+  botao.onclick = () => exibir(i);
+  nave.append(botao);
+ });
+ $("formMaterial").prepend(nave);
+ $("formMaterial").addEventListener("invalid", e => {
+  const indice = paineis.findIndex(painel => painel.contains(e.target));
+  if (indice >= 0) exibir(indice);
+ }, true);
+ $("modalMaterial").addEventListener("show.bs.modal", () => exibir(0));
+ const cards = precos.querySelectorAll(".price-card");
+ cards.forEach((card, i) => { card.hidden = i !== 3; });
+ cards[3].querySelector(".price-label span").textContent = "Preço de referência";
+ cards[3].querySelector('label[for="margempadrao"] span').textContent = "Markup (×)";
+ $("margempadrao").removeAttribute("max");
+ $("margempadrao").readOnly = true;
+ precos.querySelector(".price-heading h3").textContent = "Custo e preço padrão";
+ precos.querySelector(".price-heading p").textContent = "O preço sugerido segue as faixas de custo da planilha QAP. Edite o preço para recalcular o markup.";
+ precos.querySelector(".price-summary-note").hidden = true;
+ exibir(0);
+}
+
+function markupSugeridoQap(custo) {
+ if (custo >= 1000) return 1.44;
+ const faixas = [[800,1.46],[500,1.47],[300,1.48],[200,1.49],[100,1.52],[90,1.54],
+  [80,1.58],[70,1.64],[60,1.69],[50,1.74],[40,1.79],[30,1.84],[20,2.2],[10,2.22],[5,2.5],[3,2.7]];
+ return faixas.find(([limite]) => custo > limite)?.[1] ?? 3;
+}
+
 function atualizarPreco(k,recalcular=true){
  const custoCampo=$("custo"),margemCampo=$("margem"+k),precoCampo=$("preco"+k),resumo=$("resumoPreco"+k);
  const custo=Number(custoCampo.value),margem=Number(margemCampo.value);
  margemCampo.setCustomValidity("");
  const custoValido=custoCampo.value!==""&&Number.isFinite(custo)&&custo>=0;
- if(recalcular&&custoValido){
+ if (qap && k === "padrao") {
+  if (recalcular && custoValido && modos[k] !== "preco") precoCampo.value = (custo * markupSugeridoQap(custo)).toFixed(2);
+  margemCampo.value = custo > 0 && precoCampo.value !== "" ? (Number(precoCampo.value) / custo).toFixed(4) : "";
+ } else if(recalcular&&custoValido){
   if(modos[k]==="margem"&&margemCampo.value!==""){
    if(Number.isFinite(margem)&&margem<100){const preco=custo/(1-margem/100);if(Number.isFinite(preco))precoCampo.value=preco.toFixed(2);}
    else margemCampo.setCustomValidity("Para calcular o preço, informe uma margem menor que 100%.");
@@ -72,9 +126,10 @@ for(const k of tabelas){$("margem"+k).oninput=()=>{modos[k]="margem";atualizarPr
 $("custo").addEventListener("input",()=>atualizarResumos());
 atualizarResumos(false);
 $("fotos").onchange=async()=>{try{for(const file of $("fotos").files){if(fotos.length>=10)throw Error("Limite de 10 fotos");if(file.size>10*1024*1024)throw Error("Foto maior que 10 MB");const image=await createImageBitmap(file);const factor=Math.min(1,500/Math.max(image.width,image.height));const canvas=document.createElement("canvas");canvas.width=image.width*factor;canvas.height=image.height*factor;canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);fotos.push(canvas.toDataURL("image/jpeg",0.8));image.close();}preview();}catch(e){$("mensagem").textContent=e.message;}};
-$("novo").onclick=novo;$("formMaterial").onsubmit=async e=>{e.preventDefault();$("salvarMaterial").disabled=true;$("salvarMaterial").textContent="Salvando…";try{const d=Object.fromEntries(keys.map(k=>[k,$(k).type==="number"?Number($(k).value):$(k).value]));if(qap)d.chassis=[...new Set($("chassisQap").value.split(/[\n;,]+/).map(normalizarChassi).filter(Boolean))];if(qap)d.alternativasQap=[...new Set($("alternativasQap").value.split(/\n+/).map(codigo=>codigo.trim()).filter(Boolean))];d.fotos=fotos;d.precos=Object.fromEntries(["vista","28","35","padrao"].map(k=>[k,{margem:Number($("margem"+k).value),valor:Number($("preco"+k).value)}]));if(sba||qap){d.fornecedorId=Number($("fornecedorId").value)||null;}const body={...(sba?{codigoAutomatico:!$("materialId").value&&!$("codigoManual").checked}:{}),codigo:d.codigo||null,nome:d.nome,unidade:d.unidade,custo:d.custo,descricao:d.especificacao,observacoes:d.observacoes,ativo:$("ativo").checked,dadosMaterial:d};const id=$("materialId").value;const s=await api("/servicos"+(id?"/"+id:""),id?"PUT":"POST",body);$("materialId").value=s.servicoid;$("tituloFormulario").textContent="Editar material";$("mensagem").textContent="Material salvo com sucesso.";await listar();modal.hide();}catch(e){$("mensagem").textContent=e.message;}finally{$("salvarMaterial").disabled=false;$("salvarMaterial").textContent="Salvar material";}};
+$("novo").onclick=novo;$("formMaterial").onsubmit=async e=>{e.preventDefault();$("salvarMaterial").disabled=true;$("salvarMaterial").textContent="Salvando…";try{const d=Object.fromEntries(keys.map(k=>[k,$(k).type==="number"?Number($(k).value):$(k).value]));if(qap)d.chassis=[...new Set($("chassisQap").value.split(/[\n;,]+/).map(normalizarChassi).filter(Boolean))];if(qap)d.alternativasQap=[...new Set($("alternativasQap").value.split(/\n+/).map(codigo=>codigo.trim()).filter(Boolean))];d.fotos=fotos;d.precos=Object.fromEntries(["vista","28","35","padrao"].map(k=>[k,{margem:Number($("margem"+k).value),valor:Number($("preco"+k).value)}]));if(qap){const valor=d.precos.padrao.valor;d.precos={padrao:{valor,margem:valor>0?(valor-d.custo)/valor*100:0,markup:d.custo>0?valor/d.custo:null}};}if(sba||qap){d.fornecedorId=Number($("fornecedorId").value)||null;}const body={...(sba?{codigoAutomatico:!$("materialId").value&&!$("codigoManual").checked}:{}),codigo:d.codigo||null,nome:d.nome,unidade:d.unidade,custo:d.custo,descricao:d.especificacao,observacoes:d.observacoes,ativo:$("ativo").checked,dadosMaterial:d};const id=$("materialId").value;const s=await api("/servicos"+(id?"/"+id:""),id?"PUT":"POST",body);$("materialId").value=s.servicoid;$("tituloFormulario").textContent="Editar material";$("mensagem").textContent="Material salvo com sucesso.";await listar();modal.hide();}catch(e){$("mensagem").textContent=e.message;}finally{$("salvarMaterial").disabled=false;$("salvarMaterial").textContent="Salvar material";}};
 window.addEventListener("configuracao-sistema",async({detail:c})=>{qap=c.perfil==="QAP";
  if(qap){
+  prepararAbasQap();
   $("buscaChassiQap").closest("label").hidden=false;
   $("buscaChassiQap").oninput=renderizar;
   $("chassisQap").closest("label").hidden=false;

@@ -28,7 +28,7 @@ export async function listar(req: Request, res: Response) {
       enviadoEmail: true, enviadoWhatsapp: true,
       itensConferidosEm: true, criadorComercialNome: true, vendedor: { select: { nome: true, empresaId: true } },
       cliente: { select: { nomeFantasia: true, razaoSocial: true, responsavel: true, telefone1: true } },
-      itens: { select: { descricao: true, codigo: true, quantidade: true, custoComercial: true, cotacoesQap: true,
+      itens: { orderBy: [{ ordem: "asc" }, { itempropostaid: "asc" }], select: { descricao: true, codigo: true, quantidade: true, custoComercial: true, cotacoesQap: true,
         servico: { select: { dadosMaterial: true, empresaId: true } } } },
     },
   });
@@ -48,7 +48,7 @@ export async function listar(req: Request, res: Response) {
     const grupos = new Map<string, object[]>();
     let custoPrevisto = new Prisma.Decimal(0);
     let completa = p.itens.length > 0;
-    for (const item of p.itens) {
+    for (const [ordem, item] of p.itens.entries()) {
       if (!item.custoComercial) completa = false;
       else custoPrevisto = custoPrevisto.add(item.custoComercial.mul(item.quantidade));
       const cotacao = cotacaoEscolhidaQap(item.cotacoesQap);
@@ -56,7 +56,7 @@ export async function listar(req: Request, res: Response) {
       const dados = item.servico?.empresaId === req.empresaId
         ? item.servico?.dadosMaterial as { codigoFabricante?: string } | null : null;
       const grupo = grupos.get(cotacao.fornecedor) || [];
-      grupo.push({ descricao: item.descricao, codigo: dados?.codigoFabricante || item.codigo,
+      grupo.push({ ordem, descricao: item.descricao, codigo: dados?.codigoFabricante || item.codigo,
         quantidade: Number(item.quantidade), custo: cotacao.valor, prazo: cotacao.prazo, disponibilidade: cotacao.disponibilidade });
       grupos.set(cotacao.fornecedor, grupo);
     }
@@ -78,7 +78,7 @@ export async function atualizar(req: Request, res: Response) {
     const where = { propostaid: id, empresaId: req.empresaId! };
     const p = await prisma.proposta.findFirst({ where, select: {
       status: true, updatedAt: true, itensConferidosEm: true, subtotal: true, frete: true,
-      intermediacaoMecanico: true, itens: { select: { cotacoesQap: true } },
+      intermediacaoMecanico: true, custosRealizadosQap: true, itens: { select: { cotacoesQap: true, quantidade: true }, orderBy: [{ ordem: "asc" }, { itempropostaid: "asc" }] },
     } });
     if (!p) { res.sendStatus(404); return; }
     if (req.body.versao !== p.updatedAt.toISOString()) {
@@ -104,7 +104,21 @@ export async function atualizar(req: Request, res: Response) {
         return centavos(Number(valor));
       });
       const [pecas, frete, vendedor, mecanico] = valores;
-      dados = { custosRealizadosQap: { pecas, frete, vendedor, mecanico } };
+      const custosItens = p.itens.map((_, ordem) => {
+        const valor = req.body[`custoItem${ordem}`];
+        if (valor == null || valor === "") return null;
+        if (typeof valor !== "string" || !/^\d+(?:\.\d{1,2})?$/.test(valor) || Number(valor) > 99999999.99) {
+          throw Error("Confira o custo unitário pago de cada peça.");
+        }
+        return centavos(Number(valor));
+      });
+      const registrados = custosItens.some(valor => valor !== null);
+      const totalItens = custosItens.every(valor => valor !== null)
+        ? p.itens.reduce((total, item, ordem) => total.add(new Prisma.Decimal(custosItens[ordem]!).mul(item.quantidade).toDecimalPlaces(2)), new Prisma.Decimal(0)).toNumber()
+        : pecas;
+      const anterior = p.custosRealizadosQap as { itens?: (number | null)[] } | null;
+      dados = { custosRealizadosQap: { pecas: totalItens, frete, vendedor, mecanico,
+        itens: registrados ? custosItens : anterior?.itens ?? [] } };
     } else throw Error("Operação inválida.");
     const alterada = await prisma.proposta.updateMany({ where: { ...where, updatedAt: p.updatedAt }, data: dados });
     if (!alterada.count) { res.status(409).json({ error: "A proposta mudou. Atualize a página." }); return; }

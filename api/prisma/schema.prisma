@@ -368,6 +368,7 @@ model Vendedor {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   propostas  Proposta[]
+  comissaoQap Decimal? @db.Decimal(5,2)
 
   @@index([empresaId])
 }

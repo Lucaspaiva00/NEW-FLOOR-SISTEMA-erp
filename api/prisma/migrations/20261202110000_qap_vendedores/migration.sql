@@ -1,0 +1,1 @@
+ALTER TABLE "Vendedor" ADD COLUMN IF NOT EXISTS "comissaoQap" DECIMAL(5,2);

@@ -364,6 +364,15 @@ function aplicarPerfilEmpresa(c) {
 
  const menu=document.querySelector('.menu');
  if(c.perfil==='QAP' && menu) {
+  const propostas = menu.querySelector('a[href="propostas.html"]');
+  if (propostas && !menu.querySelector('a[href="relatorio-vendas-qap.html"]') &&
+      ['ADMIN', 'SUPER_ADMIN', 'FINANCEIRO'].includes(papelUsuarioLogado())) {
+   const link = document.createElement('a');
+   link.href = 'relatorio-vendas-qap.html';
+   link.textContent = 'Relatório de vendas';
+   link.classList.toggle('active', location.pathname.endsWith('/relatorio-vendas-qap.html'));
+   propostas.after(link);
+  }
   const produtos=menu.querySelector('a[href="servicos.html"],a[href="materiais.html"]');
   if(produtos){produtos.href='materiais.html';produtos.textContent='Produtos';}
   if(!menu.querySelector('a[href="mecanicos.html"]')){

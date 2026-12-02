@@ -27,7 +27,10 @@ function montarBodyVendedor(prefixo = "") {
         nome: pegarValor(campo("nome")),
         email: pegarValor(campo("email")),
         telefone: pegarValor(campo("telefone")),
-        ativo: pegarValor(campo("ativo")) === "true"
+        ativo: pegarValor(campo("ativo")) === "true",
+        ...(document.getElementById(campo("comissaoQap")) ? {
+            comissaoQap: Number(pegarValor(campo("comissaoQap")))
+        } : {})
     };
 }
 
@@ -362,6 +365,8 @@ async function abrirModalVendedor(id) {
             vendedor.telefone
         );
 
+        if (document.getElementById("editarComissaoQap")) preencherCampo("editarComissaoQap", vendedor.comissaoQap ?? 0);
+
         preencherCampo(
             "editarAtivo",
             vendedor.ativo
@@ -553,3 +558,14 @@ document
     );
 
 carregarVendedores();
+window.addEventListener("configuracao-sistema", ({detail}) => {
+    if (detail.perfil !== "QAP" || document.getElementById("comissaoQap")) return;
+    for (const [ativo, comissao] of [["ativo", "comissaoQap"], ["editarAtivo", "editarComissaoQap"]]) {
+        const campos = document.createElement("div");
+        campos.className = "row g-3 mt-1";
+        campos.innerHTML = `<label class="col-md-6">Comissão do vendedor (%)
+            <input id="${comissao}" type="number" class="form-control" min="0" max="100" step=".01" value="0" required></label>
+            <label class="col-md-6">Desconto máximo (%)<input class="form-control" type="number" value="3" readonly></label>`;
+        document.getElementById(ativo).parentElement.after(campos);
+    }
+});

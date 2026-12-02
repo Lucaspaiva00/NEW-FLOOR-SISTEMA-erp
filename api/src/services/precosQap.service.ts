@@ -56,6 +56,10 @@ export async function precificarItensQap(
     if (!Number.isFinite(quantidade) || quantidade <= 0 || !Number.isFinite(desconto) || desconto < 0
       || !Number.isFinite(acrescimo) || acrescimo < 0) throw new ErroPrecoQap("Confira as quantidades e os ajustes dos itens.");
     const valor = precoBase.div(new Prisma.Decimal(1).sub(taxa)).toDecimalPlaces(2);
+    const limiteDesconto = valor.mul(quantidade).mul(0.03).toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN);
+    if (new Prisma.Decimal(desconto).gt(limiteDesconto)) {
+      throw new ErroPrecoQap(`O desconto de ${produto.nome} está acima do limite de 3% (${limiteDesconto.toFixed(2)} reais).`);
+    }
     const subtotal = valor.mul(quantidade).sub(desconto).add(acrescimo).toDecimalPlaces(2);
     if (subtotal.isNegative()) throw new ErroPrecoQap("O desconto não pode deixar o total do item negativo.");
     item.custoComercial = custo;

@@ -2,9 +2,10 @@
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   function montarCotacoes(item, cotacoes) {
     const painel = document.createElement('details');
-    painel.className = 'col-12 mb-3 qap-cotacoes';
+    painel.className = 'col-12 mb-3 qap-cotacoes border rounded p-3 bg-light';
+    painel.open = !cotacoes?.some(cotacao => cotacao.selecionada);
     painel.innerHTML = `
-      <summary>Cotações de fornecedores</summary>
+      <summary class="fw-semibold">Cotações de fornecedores <small class="qap-fornecedor-escolhido ms-2 fw-normal"></small></summary>
       <div class="qap-linhas-cotacao mt-2"></div>
       <button type="button" class="btn btn-outline-secondary btn-sm qap-adicionar-cotacao">Adicionar cotação</button>
       <small class="qap-menor-cotacao ms-2" aria-live="polite"></small>`;
@@ -15,12 +16,16 @@
         .map(input => input.valueAsNumber).filter(valor => valor > 0);
       painel.querySelector('.qap-menor-cotacao').textContent = custos.length
         ? `Menor custo cotado ${moeda.format(Math.min(...custos))}` : '';
+      const marcada = lista.querySelector('.qap-cotacao-escolhida:checked')?.closest('.qap-linha-cotacao');
+      const fornecedor = marcada?.querySelector('input[type=text]').value.trim();
+      painel.querySelector('.qap-fornecedor-escolhido').textContent = fornecedor ? `Selecionado · ${fornecedor}` : 'Escolha a cotação para compra';
+      for (const linha of lista.children) linha.classList.toggle('border-primary', linha === marcada);
       adicionar.disabled = lista.children.length >= 30;
       item.dispatchEvent(new Event('qap-cotacao-alterada', { bubbles: true }));
     };
     function novaLinha(dados) {
       const linha = document.createElement('div');
-      linha.className = 'd-flex flex-wrap gap-2 align-items-end mb-2';
+      linha.className = 'qap-linha-cotacao d-flex flex-wrap gap-2 align-items-end mb-2 p-2 border rounded bg-white';
       linha.innerHTML = `
         <label>Fornecedor<input type="text" class="form-control" maxlength="200" required></label>
         <label>Custo unitário<input type="number" class="form-control" min=".01" max="99999999.99" step=".01" required></label>
@@ -49,6 +54,7 @@
     lista.addEventListener('qap-limpar-cotacoes', () => { lista.replaceChildren(); atualizar(); });
     item.querySelector('.qap-resumo-item').after(painel);
     if (Array.isArray(cotacoes)) cotacoes.forEach(novaLinha);
+    atualizar();
   }
 
   function montarTransporte(form) {

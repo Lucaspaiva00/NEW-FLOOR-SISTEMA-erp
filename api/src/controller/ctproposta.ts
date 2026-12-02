@@ -21,9 +21,19 @@ async function prepararBody(req: Request, res: Response): Promise<any> {
    delete body.intermediacaoMecanico;
    delete body.transportadorQap;
  } else {
+   for (const campo of ["subtitulo", "prioridade", "escopo", "observacoes", "observacoesInternas", "observacoesServicos", "observacoesSistema"]) delete body[campo];
+   if ("vendedorId" in body && req.usuario?.role === "VENDEDOR" && req.params.id) delete body.vendedorId;
+   if (body.vendedorId) {
+     const vendedor = await prisma.vendedor.findFirst({
+       where: { vendedorid: Number(body.vendedorId), empresaId: req.empresaId! },
+       select: { vendedorid: true },
+     });
+     if (!vendedor) throw Error("Selecione um vendedor cadastrado nesta empresa.");
+   }
    if ("intermediacaoMecanico" in body) body.intermediacaoMecanico = await prepararIntermediacao(req.empresaId!, body.intermediacaoMecanico);
    if ("transportadorQap" in body) body.transportadorQap = normalizarTransportadorQap(body.transportadorQap);
    if (Array.isArray(body.itens)) for (const item of body.itens) {
+     delete item.detalhes;
      if ("cotacoesQap" in item) item.cotacoesQap = normalizarCotacoesQap(item.cotacoesQap);
    }
  }
@@ -272,6 +282,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = await prepararBody(req, res);
     if (!body) return;
+    if (req.configuracaoSistema?.perfil === "QAP" && body.status === "EXECUTANDO") { res.status(409).json({error:"Aprove a proposta antes de liberar a compra."}); return; }
     if(body.status==="ENTREGUE"){res.status(409).json({error:"Crie a proposta antes de revisar os itens e confirmar a entrega."});return;}
     if(body.status==="FATURADA"){res.status(409).json({error:"Para faturar, selecione emissão pelo ERP ou faturamento externo em uma proposta já cadastrada."});return;}
 
@@ -288,7 +299,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       0,
     );
 
-    const observacoesResolvidas = resolverObservacoesNaCriacao(body);
+    const observacoesResolvidas = qap ? { observacoes: null, observacoesServicos: null, observacoesSistema: null } : resolverObservacoesNaCriacao(body);
 
     const proposta = await prisma.$transaction(async tx=>{
     const criada = await tx.proposta.create({
@@ -481,6 +492,10 @@ export const update = async (req: Request, res: Response): Promise<void> => {
     const temItensNoBody = Array.isArray(body.itens);
     const qap = req.configuracaoSistema?.perfil === "QAP";
     const conferirItens = qap && body.confirmarConferenciaItens === true;
+    if (qap && body.status === "EXECUTANDO" && propostaAtual.status !== "EXECUTANDO" &&
+      (!["APROVADA", "EXECUTANDO"].includes(propostaAtual.status) || !conferirItens)) {
+      throw Error("Aprove a proposta e confirme os fornecedores antes de liberar a compra.");
+    }
     if (body.status === "ENTREGUE" && !qap) throw Error("Etapa disponível apenas para a QAP.");
     if (qap && body.status === "FATURADA") throw Error("Use a etapa Entregue para o fluxo comercial da QAP.");
     if (qap && (body.status === "ENTREGUE" && propostaAtual.status !== "ENTREGUE"
@@ -529,7 +544,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       const cotacao = cotacaoEscolhidaQap(item.cotacoesQap);
       return [
         Number(item.servicoId), String(item.codigo || ""), String(item.descricao || ""), Number(item.quantidade),
-        Number(item.custoComercial), Number(item.valorUnitario), Number(item.subtotal),
+        Number(item.custoComercial), Number(item.valorUnitario), Number(item.subtotal), Number(item.ordem || 0),
         cotacao?.fornecedor, cotacao?.valor, cotacao?.prazo, cotacao?.disponibilidade,
       ];
     }));
