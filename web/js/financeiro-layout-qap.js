@@ -11,7 +11,6 @@
     const menuFinanceiro = document.querySelector('.menu a[href="financeiro.html"]');
     if (menuFinanceiro) menuFinanceiro.textContent = 'Financeiro';
     // A QAP trabalha com Entregue. A sincronização antiga só importa Faturadas.
-    document.getElementById('btnSincronizarFaturadas').hidden = true;
     const lista = main.querySelector('.lancamentos-card');
     lista.querySelector('h2').textContent = 'Lançamentos';
     lista.querySelector('.lancamentos-head p').remove();

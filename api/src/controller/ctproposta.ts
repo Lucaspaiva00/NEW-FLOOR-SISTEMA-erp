@@ -84,7 +84,7 @@ import {
   resolverObservacoesNaCriacao,
   obterObservacoesPadraoCache,
 } from "../constants/observacoesServicosPadrao";
-import { cancelarLancamentoPropostaDesfaturada, sincronizarPropostaFaturada } from "../services/financeiro.service";
+import { cancelarLancamentoPropostaDesfaturada, propostaGeraRecebivel, sincronizarPropostaFaturada } from "../services/financeiro.service";
 
 function paramId(id: string | string[] | number): string {
   if (Array.isArray(id)) {
@@ -276,7 +276,8 @@ export const create = async (req: Request, res: Response): Promise<void> => {
     if(body.status==="FATURADA"){res.status(409).json({error:"Para faturar, selecione emissão pelo ERP ou faturamento externo em uma proposta já cadastrada."});return;}
 
     const criadorComercialNome = await buscarCriadorComercial(req);
-    if (req.configuracaoSistema?.perfil === "QAP") {
+    const qap = req.configuracaoSistema?.perfil === "QAP";
+    if (qap) {
       if (!body.clienteId) { res.status(400).json({error:"Selecione o cliente."}); return; }
       await precificarItensQap(prisma, req.empresaId!, body.itens, body.intermediacaoMecanico);
     }
@@ -340,7 +341,8 @@ export const create = async (req: Request, res: Response): Promise<void> => {
 
         dataValidade: body.dataValidade ? new Date(body.dataValidade) : null,
 
-        dataAprovacao: body.dataAprovacao ? new Date(body.dataAprovacao) : null,
+        dataAprovacao: body.dataAprovacao ? new Date(body.dataAprovacao)
+          : qap && propostaGeraRecebivel(body.status, true) ? new Date() : null,
 
         dataRecusa: body.dataRecusa ? new Date(body.dataRecusa) : null,
 
@@ -417,7 +419,9 @@ export const create = async (req: Request, res: Response): Promise<void> => {
       },
     });
 
-    if(criada.status==="FATURADA")await sincronizarPropostaFaturada(criada.propostaid,req.empresaId as number,tx);
+    if (propostaGeraRecebivel(criada.status, qap)) {
+      await sincronizarPropostaFaturada(criada.propostaid, req.empresaId as number, tx, false, qap);
+    }
     return criada;
     });
 
@@ -631,7 +635,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
 
         dataAprovacao: body.dataAprovacao
           ? new Date(body.dataAprovacao)
-          : propostaAtual.dataAprovacao,
+          : propostaAtual.dataAprovacao ?? (qap && propostaGeraRecebivel(body.status ?? propostaAtual.status, true) ? new Date() : null),
 
         dataRecusa: body.dataRecusa
           ? new Date(body.dataRecusa)
@@ -728,9 +732,12 @@ export const update = async (req: Request, res: Response): Promise<void> => {
       },
     });
 
-      if (proposta.status === "FATURADA") {
-        await sincronizarPropostaFaturada(proposta.propostaid, req.empresaId as number, tx, propostaAtual.status!=="FATURADA"||("planoRecebimento" in body&&JSON.stringify(body.planoRecebimento)!==JSON.stringify(propostaAtual.planoRecebimento)));
-      } else if (propostaAtual.status === "FATURADA") {
+      const tinhaRecebivel = propostaGeraRecebivel(propostaAtual.status, qap);
+      if (propostaGeraRecebivel(proposta.status, qap)) {
+        const mudouPlano = "planoRecebimento" in body &&
+          JSON.stringify(body.planoRecebimento) !== JSON.stringify(propostaAtual.planoRecebimento);
+        await sincronizarPropostaFaturada(proposta.propostaid, req.empresaId as number, tx, !tinhaRecebivel || mudouPlano, qap);
+      } else if (tinhaRecebivel) {
         await cancelarLancamentoPropostaDesfaturada(proposta.propostaid, req.empresaId as number, tx);
       }
     return proposta;

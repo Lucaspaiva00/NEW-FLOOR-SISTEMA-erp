@@ -3,6 +3,7 @@ import prisma from "../prisma";
 import { centavos, saldoConta, validarVinculos, movimentarConta } from "../services/pagamentos.service";
 import {
   garantirCategoriasPadrao,
+  propostaGeraRecebivel,
   sincronizarPropostaFaturada,
   sincronizarTodasPropostasFaturadas,
 } from "../services/financeiro.service";
@@ -383,7 +384,7 @@ export const criarConta = async (req: Request, res: Response): Promise<void> => 
 
 export const sincronizarFaturadas = async (req: Request, res: Response): Promise<void> => {
   try {
-    const quantidade = await sincronizarTodasPropostasFaturadas(req.empresaId as number);
+    const quantidade = await sincronizarTodasPropostasFaturadas(req.empresaId as number, req.configuracaoSistema?.perfil === "QAP");
     res.json({ success: true, quantidade });
   } catch (error) {
     console.error(error);
@@ -403,11 +404,12 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
       res.status(404).json({ error: "Proposta não encontrada" });
       return;
     }
-    if (proposta.status !== "FATURADA") {
-      res.status(400).json({ error: "A entrada financeira só é gerada quando a proposta estiver FATURADA." });
+    const qap = req.configuracaoSistema?.perfil === "QAP";
+    if (!propostaGeraRecebivel(proposta.status, qap)) {
+      res.status(400).json({ error: qap ? "A entrada financeira é gerada a partir da aprovação da proposta." : "A entrada financeira só é gerada quando a proposta estiver FATURADA." });
       return;
     }
-    const lancamento = await sincronizarPropostaFaturada(propostaId, empresaId);
+    const lancamento = await sincronizarPropostaFaturada(propostaId, empresaId, undefined, false, qap);
     res.json(lancamento);
   } catch (error) {
     console.error(error);

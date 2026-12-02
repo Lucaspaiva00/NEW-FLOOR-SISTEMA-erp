@@ -1,7 +1,13 @@
 import { parcelasRecebimento } from "./planoRecebimento.service";
 import { metadataFaturamentoExterno } from "./faturamentoExterno.service";
-import { Prisma } from "@prisma/client";
+import { Prisma, StatusProposta } from "@prisma/client";
 import prisma from "../prisma";
+
+const etapasFinanceirasQap: StatusProposta[] = ["APROVADA", "EXECUTANDO", "ENTREGUE"];
+
+export function propostaGeraRecebivel(status: StatusProposta, qap: boolean) {
+  return qap ? etapasFinanceirasQap.includes(status) : status === "FATURADA";
+}
 
 export async function garantirCategoriaReceitaPropostas(empresaId: number, db: Prisma.TransactionClient = prisma) {
   return db.categoriaFinanceira.upsert({
@@ -44,7 +50,7 @@ export async function garantirCategoriasPadrao(empresaId: number) {
   }
 }
 
-export async function sincronizarPropostaFaturada(propostaId: number, empresaId: number, db?: Prisma.TransactionClient, reativar = false) {
+export async function sincronizarPropostaFaturada(propostaId: number, empresaId: number, db?: Prisma.TransactionClient, reativar = false, qap = false) {
   const sincronizar = async (tx: Prisma.TransactionClient)=>{
   await tx.$queryRaw`SELECT "propostaid" FROM "Proposta" WHERE "propostaid"=${propostaId} AND "empresaId"=${empresaId} FOR UPDATE`;
   const proposta = await tx.proposta.findFirst({
@@ -52,7 +58,7 @@ export async function sincronizarPropostaFaturada(propostaId: number, empresaId:
     include: { cliente: true },
   });
 
-  if (!proposta || proposta.status !== "FATURADA") return null;
+  if (!proposta || !propostaGeraRecebivel(proposta.status, qap)) return null;
 
   const categoria = await garantirCategoriaReceitaPropostas(empresaId, tx);
   const valor = proposta.valorLiquidoFinanceiro != null ? Number(proposta.valorLiquidoFinanceiro) : Number(proposta.subtotal || 0) + Number(proposta.frete || 0);
@@ -68,7 +74,7 @@ export async function sincronizarPropostaFaturada(propostaId: number, empresaId:
     ? "Faturamento EXTERNO (nota já emitida fora do ERP)." +
       (metaExterno.referenciaFiscalExterna ? " Referência fiscal: " + metaExterno.referenciaFiscalExterna + "." : " Sem referência fiscal informada.") +
       (metaExterno.dataEmissaoExterna ? " Emissão: " + metaExterno.dataEmissaoExterna + "." : "")
-    : "Gerado ao faturar a proposta.";
+    : qap ? "Gerado ao aprovar a proposta." : "Gerado ao faturar a proposta.";
   const parcelas=parcelasRecebimento(valor,proposta.planoRecebimento);
   await tx.$queryRaw`SELECT "lancamentofinanceiroid" FROM "LancamentoFinanceiro" WHERE "propostaId"=${propostaId} AND "empresaId"=${empresaId} FOR UPDATE`;
   const existentes=await tx.lancamentoFinanceiro.findMany({where:{empresaId,propostaId,origem:"PROPOSTA"}});
@@ -86,7 +92,7 @@ export async function sincronizarPropostaFaturada(propostaId: number, empresaId:
   for(const parcela of parcelas){
     const chaveOrigem=`PROPOSTA:${propostaId}:${parcela.numero}`,existente=existentes.find(l=>l.chaveOrigem===chaveOrigem);
     const dados={descricao:`Proposta ${proposta.numero} - ${nomeCliente}${parcelas.length>1?` (${parcela.numero}/${parcelas.length})`:""}`,documento:proposta.numero,valor:parcela.valor,clienteId:proposta.clienteId,categoriaFinanceiraId:categoria.categoriafinanceiraid,formaPagamento:proposta.formaPagamento,parcelaNumero:parcela.numero,totalParcelas:parcelas.length,observacoes:[observacaoFaturamento, proposta.condicoesPagamento ? `Condições comerciais: ${proposta.condicoesPagamento}` : null].filter(Boolean).join(" "),...(proposta.planoRecebimento?{dataVencimento:parcela.vencimento}:{})};
-    resultados.push(await tx.lancamentoFinanceiro.upsert({where:{chaveOrigem},update:{...dados,status:existente&&Number(existente.valorPago)>=parcela.valor?"PAGO":existente?.status==="CANCELADO"&&!reativar?"CANCELADO":"ABERTO"},create:{...dados,empresaId,tipo:"ENTRADA",status:"ABERTO",origem:"PROPOSTA",dataCompetencia:proposta.dataFaturamento||new Date(),dataVencimento:parcela.vencimento,chaveOrigem,propostaId}}));
+    resultados.push(await tx.lancamentoFinanceiro.upsert({where:{chaveOrigem},update:{...dados,status:existente&&Number(existente.valorPago)>=parcela.valor?"PAGO":existente?.status==="CANCELADO"&&!reativar?"CANCELADO":"ABERTO"},create:{...dados,empresaId,tipo:"ENTRADA",status:"ABERTO",origem:"PROPOSTA",dataCompetencia:(qap ? proposta.dataAprovacao : proposta.dataFaturamento)||new Date(),dataVencimento:parcela.vencimento,chaveOrigem,propostaId}}));
   }
   return resultados[0];
   };
@@ -108,16 +114,16 @@ export async function cancelarLancamentoPropostaDesfaturada(propostaId: number, 
   });
 }
 
-export async function sincronizarTodasPropostasFaturadas(empresaId: number) {
+export async function sincronizarTodasPropostasFaturadas(empresaId: number, qap = false) {
   await garantirCategoriasPadrao(empresaId);
   const propostas = await prisma.proposta.findMany({
-    where: { status: "FATURADA", empresaId },
+    where: { status: qap ? { in: etapasFinanceirasQap } : "FATURADA", empresaId },
     select: { propostaid: true },
   });
 
   let criadosOuAtualizados = 0;
   for (const proposta of propostas) {
-    await sincronizarPropostaFaturada(proposta.propostaid, empresaId);
+    await sincronizarPropostaFaturada(proposta.propostaid, empresaId, undefined, false, qap);
     criadosOuAtualizados += 1;
   }
 
