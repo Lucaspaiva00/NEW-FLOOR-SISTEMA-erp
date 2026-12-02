@@ -1832,9 +1832,9 @@ function montarBodyNovaProposta() {
 
     responsavel: pegarValor("responsavel"),
 
-    origem: pegarValor("origem"),
+    ...(!perfilComercialQap() ? { origem: pegarValor("origem") } : {}),
 
-    assinaturaCliente: pegarValor("assinaturaCliente"),
+    ...(!perfilComercialQap() ? { assinaturaCliente: pegarValor("assinaturaCliente") } : {}),
 
     aprovadoCliente: pegarCheckbox("aprovadoCliente"),
 
@@ -2099,9 +2099,9 @@ function montarBodyEditarProposta() {
 
     responsavel: pegarValor("editarResponsavel"),
 
-    origem: pegarValor("editarOrigem"),
+    ...(!perfilComercialQap() ? { origem: pegarValor("editarOrigem") } : {}),
 
-    assinaturaCliente: pegarValor("editarAssinaturaCliente"),
+    ...(!perfilComercialQap() ? { assinaturaCliente: pegarValor("editarAssinaturaCliente") } : {}),
 
     aprovadoCliente: pegarCheckbox("editarAprovadoCliente"),
 
@@ -2524,7 +2524,9 @@ window.addEventListener("configuracao-sistema", ({ detail }) => {
     document.getElementById(id).replaceChildren(new Option("Produtos", "SERVICOS"));
   }
   document.getElementById("btnMockProposta").hidden = true;
+  document.getElementById("resumoResponsaveisProposta").textContent = "Responsáveis e datas";
   for (const id of ["subtitulo", "prioridade", "escopo", "editorObservacoes", "observacoesInternas",
+    "origem", "etapaAtual", "assinaturaCliente", "editarOrigem", "editarAssinaturaCliente",
     "editarSubtitulo", "editarPrioridade", "editarEscopo", "editorEditarObservacoes", "editarObservacoesInternas"]) {
     const campo = document.getElementById(id);
     const grupo = campo?.closest(".form-field, [class^='col-']");
