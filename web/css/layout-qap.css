@@ -1,0 +1,47 @@
+.qap-produtos .kpis { grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr)); }
+.qap-produtos .cliente-avatar { object-fit: contain; }
+.qap-produtos .qap-produto-nome { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.qap-produtos .status-inativo { background: #e2e8f0; color: #334155; }
+.qap-produto-modal .modal-dialog { max-width: min(720px, calc(100% - 24px)); }
+.qap-produto-modal .material-editor { grid-template-columns: minmax(0, 1fr); }
+.qap-produto-modal .material-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qap-produto-modal .material-grid > [hidden] { display: none !important; }
+.qap-produto-modal .material-grid label:has(#nome) { grid-column: 1 / -1; }
+.qap-produto-modal .section-number,
+.qap-produto-modal .modal-header .eyebrow { display: none; }
+.qap-produto-modal .material-actions { position: static; }
+
+.qap-orcamentos { min-width: 0; max-width: 100%; }
+.qap-orcamentos .topbar { flex-direction: column; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+.qap-orcamentos .top-actions { justify-content: flex-start; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.qap-orcamentos #kanbanBoard { width: 100%; max-width: 100%; overflow-x: auto; }
+.qap-orcamentos .qap-acoes-kanban { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+
+.qap-item-orcamento > .row {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px 12px;
+  margin: 0;
+}
+.qap-item-orcamento > .row > * {
+  grid-column: span var(--largura-item, 12);
+  min-width: 0;
+  width: auto;
+  margin: 0 !important;
+  padding: 0;
+}
+.qap-item-orcamento > .row > [hidden] { display: none !important; }
+.qap-item-orcamento .ql-toolbar { border-radius: 10px 10px 0 0; }
+.qap-item-orcamento .item-descricao-editor.ql-container {
+  height: auto !important;
+  min-height: 72px;
+  border-radius: 0 0 10px 10px;
+}
+.qap-item-orcamento .item-descricao-editor .ql-editor { min-height: 72px; height: auto; }
+.qap-item-orcamento .item-observacoes { height: 84px; min-height: 64px; resize: vertical; }
+.qap-item-orcamento .qap-cotacoes { min-width: 0; overflow-wrap: anywhere; }
+.qap-item-orcamento .qap-linha-cotacao label { min-width: 0; }
+@media (max-width: 767px) {
+  .qap-item-orcamento > .row > * { grid-column: span var(--largura-item-mobile, 12); }
+}

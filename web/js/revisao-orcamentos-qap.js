@@ -39,7 +39,7 @@ function montarCamposOrcamentoQap() {
     botao.type = "button";
     botao.className = "btn btn-outline-secondary btn-sm";
     botao.textContent = "Limite de desconto";
-    $("kanbanBoard").before(botao);
+    $("qapAcoesKanban").append(botao);
     botao.onclick = async () => {
       const resultado = await Swal.fire({
         title: "Limite de desconto da equipe",

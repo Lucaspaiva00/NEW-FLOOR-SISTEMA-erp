@@ -1402,6 +1402,20 @@ function prepararPrecoItemQap(item, salvo) {
   codigo.parentElement.after(marca);
   marca.querySelector("input").value = item.querySelector(".servico-select").selectedOptions[0]?.dataset.marca || "";
   codigo.readOnly = true;
+  item.classList.add("qap-item-orcamento");
+  const larguras = [
+    [".servico-select", 6, 12], [".item-codigo", 3, 6], [".qap-marca-item", 3, 6],
+    [".item-unidade", 3, 6], [".item-ordem", 3, 6], [".item-quantidade", 3, 6],
+    [".item-valor", 3, 6], [".item-desconto", 4, 6], [".item-acrescimo", 4, 6], [".item-subtotal", 4, 12],
+  ];
+  for (const [seletor, desktop, mobile] of larguras) {
+    const campo = item.querySelector(seletor).parentElement;
+    campo.style.setProperty("--largura-item", desktop);
+    campo.style.setProperty("--largura-item-mobile", mobile);
+  }
+  const linha = codigo.closest(".row");
+  const descricao = item.querySelector(".item-descricao").parentElement;
+  linha.querySelector(".qap-marca-item").parentElement.after(descricao);
   item.querySelector(".item-valor").readOnly = true;
   item.querySelector(".item-subtotal").readOnly = true;
   const resumo = document.createElement("p");
@@ -2569,9 +2583,15 @@ window.addEventListener("configuracao-sistema", ({ detail }) => {
   document.querySelector('#status option[value="EXECUTANDO"]')?.remove();
   const compras = document.createElement("a");
   compras.href = "compras-qap.html";
-  compras.className = "btn btn-outline-primary btn-sm";
+  compras.className = "btn btn-outline-secondary btn-sm";
   compras.textContent = "Compras por fornecedor";
-  document.querySelector("#colunaExecutando").before(compras);
+  const quadro = document.getElementById("kanbanBoard");
+  quadro.closest("main").classList.add("qap-orcamentos");
+  const barra = document.createElement("div");
+  barra.className = "qap-acoes-kanban";
+  barra.id = "qapAcoesKanban";
+  barra.append(compras);
+  quadro.before(barra);
 
   atualizarLabelObservacoes("SERVICOS", "labelObservacoes");
   atualizarLabelObservacoes("SERVICOS", "labelEditarObservacoes");
