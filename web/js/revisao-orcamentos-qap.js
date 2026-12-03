@@ -72,7 +72,10 @@ function montarCamposOrcamentoQap() {
     const campos = document.createElement("div");
     campos.className = "row g-3 my-2";
     campos.innerHTML = `<label class="col-md-4">Desconto total (R$)<input id="qapDesconto${prefixo}" class="form-control" type="number" min="0" step=".01"></label>
-      <label class="col-md-8">Justificativa do desconto<input id="qapJustificativa${prefixo}" class="form-control" maxlength="500"></label>`;
+      <label class="col-md-4">Desconto geral (%)<input id="qapPercentual${prefixo}" class="form-control" type="number" min="0" max="100" step=".01"></label>
+      <label class="col-md-4">Preço negociado dos produtos (R$)<input id="qapPrecoNegociado${prefixo}" class="form-control" type="number" min=".01" step=".01"></label>
+      <small class="col-12" id="qapSimulacaoDesconto${prefixo}" aria-live="polite"></small>
+      <label class="col-12">Justificativa do desconto<input id="qapJustificativa${prefixo}" class="form-control" maxlength="500"></label>`;
     const ajuda = document.createElement("p");
     ajuda.className = "col-12 small text-muted mb-0";
     if (prefixo) {
@@ -88,7 +91,12 @@ function montarCamposOrcamentoQap() {
       campos.append(ajuda);
     }
     $(ancora).closest(".proposal-total").before(campos);
-    campos.addEventListener("input", () => atualizarResumoQap($(id)));
+    campos.addEventListener("input", e => {
+      const resumo = $("qapSimulacaoDesconto" + prefixo);
+      resumo.dataset.entrada = e.target.id;
+      atualizarResumoQap($(id));
+      delete resumo.dataset.entrada;
+    });
   }
   for (const [forma, condicao, prefixo] of [["formaPagamento","condicoesPagamento",""], ["editarFormaPagamento","editarCondicoesPagamento","Editar"]]) {
     const campo = $(forma);
@@ -101,7 +109,12 @@ function montarCamposOrcamentoQap() {
       const botao = e.target.closest("[data-qap-forma]");
       if (!botao) return;
       campo.value = botao.dataset.qapForma;
-      $(condicao).value = botao.dataset.qapDetalhe;
+      $(condicao).value = botao.dataset.qapTermos;
+      if (botao.dataset.qapValorVista) {
+        const negociado = $("qapPrecoNegociado" + prefixo);
+        negociado.value = botao.dataset.qapValorVista;
+        negociado.dispatchEvent(new Event("input", {bubbles: true}));
+      }
     });
   }
   const form = $("formNovaProposta");
@@ -173,6 +186,7 @@ function atualizarExigenciasOrcamentoQap() {
 
 function preencherDadosOrcamentoQap(proposta) {
   prepararSolicitacaoDescontoQap(proposta);
+  delete document.getElementById("qapSimulacaoDescontoEditar").dataset.simulando;
   document.getElementById("qapDescontoEditar").value = proposta.descontoTotalQap || "";
   document.getElementById("qapJustificativaEditar").value = proposta.justificativaDescontoQap || "";
   document.getElementById("qapEntregaEditar").value = proposta.localEntregaQap || "";
@@ -216,33 +230,71 @@ function descontoOrcamentoQap(prefixo = "") {
 }
 
 
-function opcoesPagamentoOrcamentoQap(produtos, custo, frete, mecanico) {
+function atualizarNegociacaoQap(prefixo, bruto, descontosItens, subtotal, frete) {
+  const resumo = document.getElementById("qapSimulacaoDesconto" + prefixo);
+  if (!resumo) return;
+  const campo = document.getElementById("qapDesconto" + prefixo);
+  const percentual = document.getElementById("qapPercentual" + prefixo);
+  const negociado = document.getElementById("qapPrecoNegociado" + prefixo);
+  const admin = ["ADMIN", "SUPER_ADMIN"].includes(usuarioLogado?.usuario?.role || usuarioLogado?.role);
+  const entrada = resumo.dataset.entrada;
+  if (entrada === negociado.id || entrada === percentual.id) resumo.dataset.simulando = entrada;
+  else if (entrada === campo.id) delete resumo.dataset.simulando;
+  const simulando = resumo.dataset.simulando === negociado.id && negociado.value !== "";
+  const simulandoPercentual = resumo.dataset.simulando === percentual.id;
+  const atual = Math.round(Number(campo.value || 0) * 100);
+  const desejado = simulando ? subtotal - Math.round(negociado.valueAsNumber * 100)
+    : simulandoPercentual ? Math.round(bruto * Number(percentual.value || 0) / 100) : atual;
+  const acumulado = descontosItens + desejado;
+  const precisaAutorizar = bruto > 0 && acumulado > Math.floor(bruto * 3 / 100);
+  const podeAplicar = !precisaAutorizar || admin || desejado === atual;
+  if (bruto > 0 && desejado >= 0 && desejado < subtotal && podeAplicar && (simulando || simulandoPercentual)) {
+    campo.value = (desejado / 100).toFixed(2);
+  }
+  if (!simulandoPercentual) percentual.value = bruto > 0 ? (desejado / bruto * 100).toFixed(2) : "";
+  if (!simulando) negociado.value = subtotal > 0 && Number.isFinite(desejado) ? ((subtotal - desejado) / 100).toFixed(2) : "";
+  const valido = bruto > 0 && desejado >= 0 && desejado < subtotal;
+  resumo.dataset.valorPedido = valido && precisaAutorizar ? String(acumulado / 100) : "";
+  resumo.textContent = !bruto ? "" : !valido ? "Informe um preço maior que zero e até o subtotal dos produtos."
+    : `Desconto combinado: ${moeda(acumulado / 100)} (${(acumulado / bruto * 100).toFixed(2).replace(".", ",")}%) · Total com frete: ${moeda((subtotal - desejado + frete) / 100)}${precisaAutorizar && !admin && !podeAplicar ? " · Requer autorização. O valor simulado ainda não foi aplicado." : ""}`;
+}
+
+function opcoesPagamentoOrcamentoQap(produtos, custo, frete, comissao, basePagamento = produtos, bruto = produtos) {
   if (produtos <= 0) return [];
-  const markup = custo > 0 ? produtos / custo / (mecanico ? 1.05 : 1) : 0;
+  const markup = custo > 0 ? basePagamento / custo / (1 + comissao / 100) : 0;
   const desconto = markup >= 1.55 ? 5 : 3;
   const cartao = produtos >= 1000 ? 10 : 5;
   const boletos = [[3000, [28,56,84,112]], [1000, [28,56,84]], [800, [28,42,56]], [450, [28,56]],
     [350, [28]], [250, [21]], [100, [14]], [0, [7]]];
   const prazos = boletos.find(([minimo]) => produtos > minimo)[1];
-  const totalVista = Math.round((produtos * (100 - desconto))) / 100 + frete;
+  const totalVista = Math.round(basePagamento * 100 - bruto * desconto) / 100 + frete;
+  const parcelas = dias => {
+    const centavos = Math.round((produtos + frete) * 100);
+    const valor = Math.floor(centavos / dias.length);
+    return dias.map((dia, indice) => {
+      const parcela = indice === dias.length - 1 ? centavos - valor * indice : valor;
+      return moeda(parcela / 100) + (dia ? ` em ${dia} dias` : "");
+    });
+  };
   return [
-    ["À vista", `À vista com ${desconto}% de desconto · ${moeda(totalVista)}`],
-    ["Cartão de crédito", `Até ${cartao} vezes no cartão de crédito`],
-    ["Boleto", `Boleto em ${prazos.join(" / ")} dias`],
+    ...(totalVista > frete ? [["À vista", `À vista com ${desconto}% de desconto · ${moeda(totalVista)}`, (totalVista - frete).toFixed(2)]] : []),
+    ["Cartão de crédito", `Até ${cartao} vezes no cartão: ${parcelas(Array(cartao).fill(null)).join(" + ")}`, null, `Até ${cartao} vezes no cartão de crédito`],
+    ["Boleto", `Boleto: ${parcelas(prazos).join(" + ")}`, null, `Boleto em ${prazos.join(" / ")} dias`],
   ];
 }
 
-function atualizarOpcoesOrcamentoQap(prefixo, produtos, custo, frete, mecanico) {
+function atualizarOpcoesOrcamentoQap(prefixo, produtos, custo, frete, comissao, basePagamento, bruto) {
   const bloco = document.getElementById("qapCondicoes" + prefixo);
   if (!bloco) return;
-  const opcoes = opcoesPagamentoOrcamentoQap(produtos, custo, frete, mecanico);
+  const opcoes = opcoesPagamentoOrcamentoQap(produtos, custo, frete, comissao, basePagamento, bruto);
   bloco.hidden = !opcoes.length;
-  bloco.querySelector("[data-qap-opcoes]").replaceChildren(...opcoes.map(([forma, detalhe]) => {
+  bloco.querySelector("[data-qap-opcoes]").replaceChildren(...opcoes.map(([forma, detalhe, valorVista, termos = forma]) => {
     const botao = document.createElement("button");
     botao.type = "button";
     botao.className = "btn btn-outline-secondary btn-sm";
     botao.dataset.qapForma = forma;
-    botao.dataset.qapDetalhe = detalhe;
+    if (valorVista) botao.dataset.qapValorVista = valorVista;
+    botao.dataset.qapTermos = termos;
     botao.textContent = detalhe;
     return botao;
   }));

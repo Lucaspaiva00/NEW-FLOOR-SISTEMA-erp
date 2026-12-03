@@ -20,14 +20,25 @@
       <summary class="fw-semibold">Cotações de fornecedores <small class="qap-fornecedor-escolhido ms-2 fw-normal"></small></summary>
       <div class="qap-linhas-cotacao mt-2"></div>
       <button type="button" class="btn btn-outline-secondary btn-sm qap-adicionar-cotacao">Adicionar cotação</button>
-      <small class="qap-menor-cotacao ms-2" aria-live="polite"></small> <a href="fornecedores.html" target="_blank" rel="noopener">Cadastrar fornecedor</a>`;
+      <button type="button" class="btn btn-outline-primary btn-sm qap-usar-menor" hidden></button> <a href="fornecedores.html" target="_blank" rel="noopener">Cadastrar fornecedor</a>`;
     const lista = painel.querySelector('.qap-linhas-cotacao');
     const adicionar = painel.querySelector('.qap-adicionar-cotacao');
+    const usarMenor = painel.querySelector('.qap-usar-menor');
     const atualizar = () => {
-      const custos = Array.from(lista.querySelectorAll('input[type=number]'))
-        .map(input => input.valueAsNumber).filter(valor => valor > 0);
-      painel.querySelector('.qap-menor-cotacao').textContent = custos.length
-        ? `Menor custo cotado ${moeda.format(Math.min(...custos))}` : '';
+      const menor = Array.from(lista.children).reduce((melhor, linha) => {
+        const [nome, custo] = linha.querySelectorAll('input');
+        const valor = custo.valueAsNumber;
+        return nome.value.trim() && custo.validity.valid && valor > 0 && (!melhor || valor < melhor.valor)
+          ? {linha, valor} : melhor;
+      }, null);
+      usarMenor.hidden = !menor;
+      usarMenor.textContent = menor ? `Usar menor cotação · ${moeda.format(menor.valor)}` : '';
+      usarMenor.onclick = () => {
+        for (const escolha of lista.querySelectorAll('.qap-cotacao-escolhida')) {
+          escolha.checked = escolha.closest('.qap-linha-cotacao') === menor.linha;
+        }
+        atualizar();
+      };
       const marcada = lista.querySelector('.qap-cotacao-escolhida:checked')?.closest('.qap-linha-cotacao');
       const fornecedor = marcada?.querySelector('input[type=text]').value.trim();
       painel.querySelector('.qap-fornecedor-escolhido').textContent = fornecedor ? `Selecionado · ${fornecedor}` : 'Escolha a cotação para compra';

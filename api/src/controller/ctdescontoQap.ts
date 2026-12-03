@@ -18,11 +18,13 @@ export async function filaDescontosQap(req: Request, res: Response) {
 
 export async function solicitarDescontoQap(req: Request, res: Response) {
   const id = Number(req.params.id);
-  const percentual = Number(req.body.percentual);
+  const percentualInformado = Number(req.body.percentual);
+  const porValor = req.body.descontoAcumulado !== undefined;
+  const informado = porValor ? Number(req.body.descontoAcumulado) : percentualInformado;
   const justificativa = String(req.body.justificativa ?? "").trim();
-  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(percentual) ||
-      percentual <= LIMITE_VENDEDOR_QAP || percentual >= 100 ||
-      Math.abs(percentual * 100 - Math.round(percentual * 100)) > 1e-6 ||
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(informado) || informado <= 0 ||
+      (!porValor && (informado <= LIMITE_VENDEDOR_QAP || informado >= 100)) ||
+      Math.abs(informado * 100 - Math.round(informado * 100)) > 1e-6 ||
       !justificativa || justificativa.length > 500) {
     res.status(400).json({error: "Informe o desconto acima de 3% e a justificativa (até 500 caracteres)."});
     return;
@@ -38,7 +40,11 @@ export async function solicitarDescontoQap(req: Request, res: Response) {
       const pessoa = await tx.usuario.findUniqueOrThrow({where: {usuarioid: req.usuario!.id}, select: {nome: true}});
       const bruto = p.itens.reduce((s, i) => s.add(new Prisma.Decimal(i.valorUnitario).mul(i.quantidade)), new Prisma.Decimal(0));
       const descontoItens = p.itens.reduce((s, i) => s.add(i.desconto ?? 0), new Prisma.Decimal(0));
-      const acumulado = bruto.mul(percentual).div(100).toDecimalPlaces(2);
+      const acumulado = porValor ? new Prisma.Decimal(informado) : bruto.mul(percentualInformado).div(100).toDecimalPlaces(2);
+      if (!bruto.isPositive() || acumulado.lte(bruto.mul(LIMITE_VENDEDOR_QAP).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN)) || acumulado.gte(bruto)) {
+        throw Error("O desconto deve superar o limite do vendedor e deixar um preço positivo.");
+      }
+      const percentual = acumulado.div(bruto).mul(100).toDecimalPlaces(2).toNumber();
       const valor = acumulado.sub(descontoItens);
       if (valor.lte(0) || valor.gte(p.subtotal.add(p.descontoTotalQap ?? 0))) throw Error("O desconto solicitado precisa deixar um preço positivo.");
       const solicitacao: SolicitacaoDescontoQap = {

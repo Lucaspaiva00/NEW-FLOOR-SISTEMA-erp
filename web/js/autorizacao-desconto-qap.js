@@ -26,7 +26,15 @@ function prepararSolicitacaoDescontoQap(proposta) {
       <label class="d-block mb-2">Desconto desejado (%)<input type="number" min="3.01" max="99.99" step=".01" value="4" class="form-control"></label>
       <label class="d-block">Justificativa<textarea class="form-control" maxlength="500" rows="3"></textarea></label>`;
     const percentual = form.querySelector("input");
+    const valorSimulado = Number(document.getElementById("qapSimulacaoDescontoEditar")?.dataset.valorPedido || 0);
+    if (valorSimulado > 0) {
+      percentual.parentElement.firstChild.textContent = "Desconto combinado desejado (R$)";
+      percentual.min = ".01";
+      percentual.removeAttribute("max");
+      percentual.value = valorSimulado.toFixed(2);
+    }
     const justificativa = form.querySelector("textarea");
+    justificativa.value = document.getElementById("qapJustificativaEditar")?.value || "";
     const resultado = await Swal.fire({
       title: "Pedir autorização de desconto", html: form, showCancelButton: true,
       confirmButtonText: "Enviar para administradores", cancelButtonText: "Cancelar", showLoaderOnConfirm: true,
@@ -37,7 +45,8 @@ function prepararSolicitacaoDescontoQap(proposta) {
         }
         try {
           return await apiAutorizacaoDescontoQap(proposta.propostaid, "POST", {
-            percentual: percentual.valueAsNumber, justificativa: justificativa.value.trim(),
+            ...(valorSimulado > 0 ? { descontoAcumulado: percentual.valueAsNumber } : { percentual: percentual.valueAsNumber }),
+            justificativa: justificativa.value.trim(),
           });
         } catch (erro) { Swal.showValidationMessage(erro.message); return false; }
       },

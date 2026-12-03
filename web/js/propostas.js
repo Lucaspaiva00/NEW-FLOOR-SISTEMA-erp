@@ -1388,7 +1388,8 @@ function preencherItemComServico(select) {
 
 function definirBaseItemQap(item, produto, salvo) {
   const custo = Number((salvo?.cotacoesQap?.some(c => c.selecionada) ? produto?.custo : salvo?.custoComercial) ?? produto?.custo ?? 0);
-  const base = salvo?.precoBaseComercial;
+  const valorSalvo = Number(salvo?.valorUnitario || 0);
+  const base = salvo?.precoBaseComercial ?? (valorSalvo > 0 ? valorSalvo / (1 + taxaMecanicoItemQap(item)) : null);
   item.dataset.custoComercial = String(custo);
   item.dataset.precoBaseComercial = base == null ? "" : String(base);
 }
@@ -1416,6 +1417,24 @@ function prepararPrecoItemQap(item, salvo) {
   const linha = codigo.closest(".row");
   const descricao = item.querySelector(".item-descricao").parentElement;
   linha.querySelector(".qap-marca-item").parentElement.after(descricao);
+  const desconto = item.querySelector(".item-desconto");
+  const descontoPct = document.createElement("input");
+  descontoPct.type = "number";
+  descontoPct.min = "0";
+  descontoPct.max = "100";
+  descontoPct.step = ".01";
+  descontoPct.className = "form-control qap-desconto-item-pct";
+  const rotuloPct = document.createElement("label");
+  rotuloPct.className = "col-md-4 mb-3";
+  rotuloPct.style.setProperty("--largura-item", 4);
+  rotuloPct.style.setProperty("--largura-item-mobile", 6);
+  rotuloPct.append("Desconto do item (%)", descontoPct);
+  desconto.parentElement.after(rotuloPct);
+  descontoPct.addEventListener("input", () => {
+    const bruto = Number(item.querySelector(".item-quantidade").value) * Number(item.querySelector(".item-valor").value);
+    desconto.value = (Math.round(bruto * Number(descontoPct.value || 0)) / 100).toFixed(2);
+    calcularSubtotalItem(item);
+  });
   item.querySelector(".item-valor").readOnly = true;
   item.querySelector(".item-subtotal").readOnly = true;
   const resumo = document.createElement("p");
@@ -1438,13 +1457,15 @@ function taxaMecanicoItemQap(item) {
 
 function recalcularPrecoItemQap(item) {
   const custo = custoUnitarioItemQap(item);
-  const base = Number(item.dataset.precoBaseComercial || (custo * markupOrcamentoQap(custo)).toFixed(2));
+  const referencia = Number(item.dataset.custoComercial) || custo;
+  const base = Number(item.dataset.precoBaseComercial || (referencia * markupOrcamentoQap(referencia)).toFixed(2));
   item.querySelector(".item-valor").value = (base * (1 + taxaMecanicoItemQap(item))).toFixed(2);
   calcularSubtotalItem(item);
 }
 
 document.addEventListener("qap-cotacao-alterada", event => {
-  calcularSubtotalItem(event.target);
+  if (!event.target.dataset.precoBaseComercial && !Number(event.target.dataset.custoComercial)) recalcularPrecoItemQap(event.target);
+  else calcularSubtotalItem(event.target);
 });
 
 document.addEventListener("qap-comissao-alterada", event => {
@@ -1512,6 +1533,11 @@ function calcularSubtotalItem(item) {
   }
   if (perfilComercialQap()) {
     const campo = item.querySelector(".item-desconto");
+    const percentualItem = item.querySelector(".qap-desconto-item-pct");
+    const brutoItem = quantidade * valorUnitario;
+    if (percentualItem && document.activeElement !== percentualItem) {
+      percentualItem.value = brutoItem > 0 && desconto > 0 ? (desconto / brutoItem * 100).toFixed(2) : "";
+    }
     const taxa = 3;
     const limite = Math.floor(quantidade * valorUnitario * taxa + 1e-8) / 100;
     const admin = ["ADMIN", "SUPER_ADMIN"].includes(usuarioLogado?.usuario?.role || usuarioLogado?.role);
@@ -1559,19 +1585,24 @@ function atualizarResumoQap(form) {
   const total = editando ? document.getElementById("qapTotalEditar") : valorTotal;
   const markup = document.getElementById(editando ? "qapMarkupEditar" : "qapMarkupNova");
   const frete = Math.round(Number(pegarValor(editando ? "editarFrete" : "frete") || 0) * 100);
-  let subtotal = 0, custo = 0, incompleto = false;
+  let subtotal = 0, custo = 0, bruto = 0, descontosItens = 0, incompleto = false;
   for (const item of lista.querySelectorAll(".item-servico")) {
     const valor = Math.round(Number(item.querySelector(".item-subtotal")?.value || 0) * 100);
     const quantidade = Number(item.querySelector(".item-quantidade")?.value || 0);
     const custoItem = Math.round(custoUnitarioItemQap(item) * quantidade * 100);
     if (quantidade > 0 && custoItem <= 0) incompleto = true;
+    bruto += Math.round(quantidade * Number(item.querySelector(".item-valor").value || 0) * 100);
+    descontosItens += Math.round(Number(item.querySelector(".item-desconto").value || 0) * 100);
     subtotal += valor;
     custo += custoItem;
   }
-  subtotal -= Math.round(descontoOrcamentoQap(editando ? "Editar" : "").descontoTotalQap * 100);
+  const prefixo = editando ? "Editar" : "";
+  atualizarNegociacaoQap(prefixo, bruto, descontosItens, subtotal, frete);
+  const basePagamento = subtotal;
+  subtotal -= Math.round(descontoOrcamentoQap(prefixo).descontoTotalQap * 100);
   if (total) total.textContent = moeda((subtotal + frete) / 100);
   const intermediacao = window.intermediacaoQap?.body(editando ? "qapEditarIntermediacao" : "qapNovaIntermediacao");
-  atualizarOpcoesOrcamentoQap(editando ? "Editar" : "", subtotal / 100, custo / 100, frete / 100, Boolean(intermediacao?.intermediacaoMecanico));
+  atualizarOpcoesOrcamentoQap(editando ? "Editar" : "", subtotal / 100, custo / 100, frete / 100, Number(intermediacao?.intermediacaoMecanico?.comissao || 0), basePagamento / 100, bruto / 100);
 
   if (markup) markup.textContent = incompleto ? "—" : formatarMarkupQap(subtotal, custo);
 }
@@ -1942,6 +1973,8 @@ formNovaProposta.addEventListener("submit", async (e) => {
     ).hide();
 
     formNovaProposta.reset();
+    const simulacao = document.getElementById("qapSimulacaoDesconto");
+    if (simulacao) delete simulacao.dataset.simulando;
     window.intermediacaoQap?.preencher("qapNovaIntermediacao", null);
 
     limparDescricaoEditor("observacoes");
