@@ -34,6 +34,14 @@ function montarCamposOrcamentoQap() {
   const $ = id => document.getElementById(id);
   const grupo = id => $(id).closest(".form-field, [class^='col-']");
   const editar = $("editarClienteId");
+  for (const [modalId, selectId] of [["modalNovaProposta", "vendedor"], ["modalProposta", "editarVendedor"]]) {
+    $(modalId).addEventListener("shown.bs.modal", async () => {
+      const select = $(selectId);
+      const salvo = select.value;
+      await carregarVendedores();
+      aplicarVendedoresOrcamentoQap(select, salvo, selectId === "editarVendedor");
+    });
+  }
   if (["ADMIN", "SUPER_ADMIN"].includes(usuarioLogado?.usuario?.role || usuarioLogado?.role)) {
     montarFilaDescontosQap($("qapAcoesKanban"));
   }
@@ -171,15 +179,23 @@ function preencherDadosOrcamentoQap(proposta) {
   document.getElementById("qapNotaEditar").value = proposta.numeroNotaQap || "";
   preencherCodigoClienteQap(document.getElementById("editarClienteId"), "Editar");
   atualizarExigenciasOrcamentoQap();
+  const sla = dadosSlaOrcamentoQap(proposta);
   const formato = new Intl.DateTimeFormat("pt-BR", {dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo"});
-  const datas = [["Abertura", proposta.createdAt], ["Aprovação", proposta.dataAprovacao], ["Reprovação", proposta.dataRecusa]];
-  document.getElementById("qapPrazoEditar").textContent = "Validade de 3 dias · " + datas
-    .map(([nome, data]) => nome + ": " + (data ? formato.format(new Date(data)) : "—")).join(" · ");
-  const resposta = [proposta.dataAprovacao, proposta.dataRecusa].filter(Boolean).map(value => new Date(value).getTime()).sort((a,b) => b-a)[0];
-  if (resposta && proposta.createdAt) {
-    const minutos = Math.max(0, Math.floor((resposta - new Date(proposta.createdAt).getTime()) / 60000));
-    document.getElementById("qapPrazoEditar").textContent += ` · SLA: ${Math.floor(minutos / 60)} h ${minutos % 60} min`;
-  }
+  const quando = data => data === null ? "sem registro" : formato.format(data);
+  const linhas = [
+    "Validade do orçamento: 3 dias",
+    "Abertura: " + quando(sla.abertura),
+    "SLA de resposta do cliente: " + (sla.resposta || "sem registro"),
+    (proposta.status === "ENTREGUE" ? "Entrega: " : "Encerramento: ") + (sla.final ? quando(sla.fim) : "em andamento"),
+    "SLA total: " + (sla.total ? sla.total + (sla.final ? "" : " · em andamento") : "sem registro suficiente"),
+  ];
+  const painel = document.getElementById("qapPrazoEditar");
+  painel.replaceChildren(...linhas.map(texto => {
+    const linha = document.createElement("span");
+    linha.className = "d-block";
+    linha.textContent = texto;
+    return linha;
+  }));
 }
 
 
@@ -230,4 +246,42 @@ function atualizarOpcoesOrcamentoQap(prefixo, produtos, custo, frete, mecanico) 
     botao.textContent = detalhe;
     return botao;
   }));
+}
+
+
+function aplicarVendedoresOrcamentoQap(select, salvo, editando) {
+  const usuario = usuarioLogado?.usuario || usuarioLogado;
+  const lista = Array.isArray(vendedoresCache) ? vendedoresCache : [];
+  const opcao = v => new Option(v.nome, String(v.vendedorid));
+  if (usuario?.role === "VENDEDOR") {
+    const proprio = lista.find(v => v.ativo && v.usuarioId != null && Number(v.usuarioId) === Number(usuario.usuarioid ?? usuario.id))
+      || lista.find(v => v.ativo && !v.usuarioId && usuario.email && v.email?.toLowerCase() === usuario.email.toLowerCase())
+      || lista.find(v => v.ativo && !v.email && v.nome?.trim().toLowerCase() === usuario.nome?.trim().toLowerCase());
+    const registro = editando && salvo ? lista.find(v => String(v.vendedorid) === salvo) : proprio;
+    select.replaceChildren(registro ? opcao(registro) : new Option(usuario.nome || "Vendedor", ""));
+    select.disabled = true;
+    return;
+  }
+  select.replaceChildren(new Option("Selecione um vendedor", ""), ...lista.map(opcao));
+  select.value = lista.some(v => String(v.vendedorid) === salvo) ? salvo : "";
+}
+
+function dadosSlaOrcamentoQap(proposta, agora = Date.now()) {
+  const data = valor => {
+    const ms = valor ? new Date(valor).getTime() : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  };
+  const abertura = data(proposta.createdAt);
+  const aprovacao = data(proposta.dataAprovacao);
+  const recusa = data(proposta.dataRecusa);
+  const final = ["ENTREGUE", "RECUSADA", "CANCELADA"].includes(proposta.status);
+  const fim = proposta.status === "ENTREGUE" ? data(proposta.dataEntregaQap) : proposta.status === "RECUSADA" ? recusa : null;
+  const respostas = [aprovacao, recusa].filter(ms => ms !== null && abertura !== null && ms >= abertura);
+  const duracao = ate => {
+    if (abertura === null || ate === null || ate < abertura) return null;
+    const minutos = Math.floor((ate - abertura) / 60000);
+    const dias = Math.floor(minutos / 1440);
+    return [dias ? dias + "d" : "", Math.floor(minutos % 1440 / 60) + "h", minutos % 60 + "min"].filter(Boolean).join(" ");
+  };
+  return {abertura, fim, final, resposta: duracao(respostas.length ? Math.max(...respostas) : null), total: duracao(final ? fim : agora)};
 }
