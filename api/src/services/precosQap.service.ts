@@ -48,13 +48,23 @@ export async function precificarItensQap(
     const custoCatalogo = (removeuEscolha ? null : anterior?.custoComercial) ?? produto.custo;
     const custo = escolhida ? new Prisma.Decimal(escolhida.valor) : custoCatalogo;
     if (!custo?.isPositive()) throw new ErroPrecoQap(`Informe o custo do produto ${produto.nome} no catálogo.`);
-    const precoBase = (anterior?.precoBaseComercial ?? custo.mul(markupQap(custo.toNumber()))).toDecimalPlaces(2);
+    // A cotação escolhida muda o custo da operação. O preço nasce da
+    // referência do catálogo ou, sem custo cadastrado, da cotação inicial.
+    const custoReferencia = produto.custo?.isPositive() ? produto.custo : custo;
+    const multiplicadorComissao = new Prisma.Decimal(1).add(taxa);
+    const precoLegado = anterior?.valorUnitario?.isPositive()
+      ? anterior.valorUnitario.div(multiplicadorComissao)
+      : undefined;
+    const precoBase = (anterior?.precoBaseComercial ?? precoLegado
+      ?? custoReferencia.mul(markupQap(custoReferencia.toNumber()))).toDecimalPlaces(2);
     const quantidade = Number(item.quantidade);
     const desconto = Number(item.desconto ?? 0);
     const acrescimo = Number(item.acrescimo ?? 0);
     if (!Number.isFinite(quantidade) || quantidade <= 0 || !Number.isFinite(desconto) || desconto < 0
       || !Number.isFinite(acrescimo) || acrescimo < 0) throw new ErroPrecoQap("Confira as quantidades e os ajustes dos itens.");
-    const valor = precoBase.mul(new Prisma.Decimal(1).add(taxa)).toDecimalPlaces(2);
+    const valor = precoLegado && anterior?.precoBaseComercial == null
+      ? anterior!.valorUnitario
+      : precoBase.mul(multiplicadorComissao).toDecimalPlaces(2);
     const limiteDesconto = valor.mul(quantidade).mul(limitePct).div(100).toDecimalPlaces(2, Prisma.Decimal.ROUND_DOWN);
     if (!administrador && new Prisma.Decimal(desconto).gt(limiteDesconto)) {
       throw new ErroPrecoQap(`O desconto de ${produto.nome} está acima do limite de ${limitePct}% (${limiteDesconto.toFixed(2)} reais).`);
