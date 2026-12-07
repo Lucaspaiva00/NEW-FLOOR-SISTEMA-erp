@@ -397,7 +397,7 @@
    const item=itens.get(etapa.id);
    const valor=centavos(etapa.valor);
    const acumulado=acumulados.get(etapa.id)||0;
-   return `<tr><td>${u.esc(etapa.codigo||indice+1)}</td><th scope="row">${u.esc(etapa.nome)}${etapa.descricao?`<small class="jose-escopo-descricao">${u.esc(etapa.descricao)}</small>`:''}</th><td>${u.brl(etapa.valor)}</td>
+   return `<tr><td>${u.esc(etapa.codigo||(!importada&&etapa.nome.includes(" · ")?etapa.nome.split(" · ")[0]:importada?indice+1:etapa.id))}</td><th scope="row">${u.esc(etapa.nome)}${etapa.descricao?`<small class="jose-escopo-descricao">${u.esc(etapa.descricao)}</small>`:''}</th><td>${u.brl(etapa.valor)}</td>
     <td>${percentual(contrato?valor/contrato*100:0)}</td>
     <td>${editando?`<input type="number" inputmode="decimal" data-avanco-item="${etapa.id}" data-anterior="${Number(item?.atual||0)}"
      data-valor="${valor}" data-acumulado="${acumulado}" min="0" max="${(100-Number(item?.atual||0)).toFixed(2)}" step="0.01"

@@ -181,6 +181,9 @@ export async function detectarPlanilha(bytes: Buffer, mapeamentos: any = {}, per
           }
           if (escopoCivil && typeof valorMedido === "number") valoresMedidos[String(m.numero)] = valorMedido;
           const celula = sheet.getCell(r, m.coluna);
+          if (manual?.exigirPercentual === true && (valor(celula) === "" || valor(celula) == null)) {
+            erros.push(sheet.name + " linha " + r + ": preencha a porcentagem.");
+          }
           const informado = acumulado && valor(celula) === "" ? anterior : percentualPlanilha(celula);
           const n = escopoCivil ? (preco > 0 ? (valoresMedidos[String(m.numero)] || 0) / preco * 100 : 0) : acumulado ? informado - anterior : informado;
           anterior = informado;

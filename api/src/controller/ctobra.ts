@@ -1,3 +1,4 @@
+import { aplicarAvancosJose, lerAvancosJose } from "../services/importarAvancoJose.service";
 import {apontarPeriodoJose} from '../services/maoObraJose.service';
 import {Request,Response,NextFunction} from 'express';
 import prisma from '../prisma';
@@ -36,13 +37,16 @@ export const despesa=executar(async(req,res)=>{
 });
 export const medir=executar(async(req,res)=>{
  const b=req.body,empresaId=req.empresaId!,obraId=id(b.obraId),inicio=data(b.inicio),fim=data(b.fim),vencimento=data(b.vencimento);if(fim<inicio)throw Error('Período inválido.');
+ const linhas=b.arquivoMedicao?await lerAvancosJose(empresaId,b.arquivoMedicao):null;
+ if(linhas)texto(b.observacoes,'descrição da medição',10000);
  const fotos=Array.isArray(b.fotos)?b.fotos:[];if(fotos.length>12||fotos.some((f:any)=>typeof f!=='string'||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(f)||f.length>500000))throw Error('Use até 12 fotos JPG, PNG ou WebP de até 375 KB.');
  const r=await prisma.$transaction(async db=>{
   await db.$queryRaw`SELECT pg_advisory_xact_lock(${empresaId}::integer, 0::integer)::text`;
   const o=await obra(db,empresaId,obraId);if(await db.medicaoObra.findFirst({where:{empresaId,obraId,status:'RASCUNHO'}}))throw Error('Aprove a medição pendente antes de criar outra.');
   const prev=await db.medicaoObra.findFirst({where:{empresaId,obraId,status:'APROVADA'},orderBy:{fim:'desc'}});if(prev&&inicio<=prev.fim)throw Error('O período deve ser posterior à última medição aprovada.');
-  if(!Array.isArray(b.itens)||b.itens.length!==o.etapas.length||new Set(b.itens.map((i:any)=>id(i.etapaId))).size!==o.etapas.length)throw Error('Informe todas as etapas uma única vez.');
-  const itens=[];for(const e of o.etapas){const p=await db.itemMedicaoObra.findFirst({where:{etapaId:e.id,medicao:{empresaId,obraId,status:'APROVADA'}},orderBy:{id:'desc'}});const anterior=Number(p?.atual||0),atual=numero(b.itens.find((i:any)=>id(i.etapaId)===e.id)?.atual,anterior,100);itens.push({etapaId:e.id,anterior,atual,valor:valorMedicao(Number(e.valor),anterior,atual)});}
+  const escopo=linhas?await aplicarAvancosJose(db,o,b.itens,linhas,b.valorAditivoConfirmado,req.usuario?.id):{etapas:o.etapas,itens:b.itens};
+  if(!Array.isArray(escopo.itens)||escopo.itens.length!==escopo.etapas.length||new Set(escopo.itens.map((i:any)=>id(i.etapaId))).size!==escopo.etapas.length)throw Error('Informe todas as etapas uma única vez.');
+  const itens=[];for(const e of escopo.etapas){const p=await db.itemMedicaoObra.findFirst({where:{etapaId:e.id,medicao:{empresaId,obraId,status:'APROVADA'}},orderBy:{id:'desc'}});const anterior=Number(p?.atual||0),atual=numero(escopo.itens.find((i:any)=>id(i.etapaId)===e.id)?.atual,anterior,100);itens.push({etapaId:e.id,anterior,atual,valor:valorMedicao(Number(e.valor),anterior,atual)});}
   const valor=dinheiro(itens.reduce((s,i)=>s+i.valor,0));if(valor<=0)throw Error('A medição deve registrar evolução com valor positivo.');
   return db.medicaoObra.create({data:{empresaId,obraId,inicio,fim,vencimento,observacoes:String(b.observacoes||'').slice(0,10000),fotos,valor,itens:{create:itens}},include:{itens:true}});
  },{isolationLevel:'Serializable'});res.status(201).json(r);
