@@ -34,10 +34,17 @@
  $('fechar').onclick=()=>abrir('Fechar diárias · todas as obras','<p class="wide">Gera contas a pagar por colaborador e obra para os apontamentos ainda não fechados.</p>'+campo('inicio','Início do período','date','','required')+campo('fim','Fim do período','date','','required')+campo('vencimento','Vencimento','date','','required'),d=>api('/obras/fechamentos','POST',d));
  const medicaoJose=()=>document.body.classList.contains('jose-obras-organizada');
  const etapaNaMedicao=e=>medicaoJose()&&!e.nome.includes(' · ')?e.id+' · '+e.nome:e.nome;
+ async function baixarModeloJose(obraId){
+  const r=await fetch(API_URL+'/obras/planilhas/modelo'+(obraId?'?obraId='+encodeURIComponent(obraId):''),{headers:{Authorization:'Bearer '+token}});
+  if(!r.ok)throw Error((await r.json()).error||'Não foi possível baixar o modelo.');
+  const url=URL.createObjectURL(await r.blob()),link=document.createElement('a');
+  link.href=url;link.download='Modelo-Medicao-ConstruArty.xlsx';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
  function camposMedicaoJose(){
   if(!medicaoJose())return '';
   return '<label class="wide">Importar percentuais acumulados do Excel (opcional)<input name="arquivoMedicao" type="file" accept=".xlsx"></label>'+
-   '<p class="wide">Use as colunas Item, Descrição, Valor e Porcentagem. O código aparece antes da descrição. Se o Excel tiver um item novo, confira o adicional informado pelo sistema antes de autorizar.</p>'+
+   '<p class="wide">Use o modelo baixado em Evolução e medições e informe o percentual acumulado. Exemplo: de 20% para 25%, informe 25%. Para itens novos, confirme o valor adicional informado pelo ERP.</p>'+
    '<label class="wide">Valor do aditivo confirmado (R$, só para itens novos)<input name="valorAditivoConfirmado" type="number" min="0.01" step="0.01"></label>';
  }
  async function arquivoMedicao(file){
@@ -50,6 +57,6 @@
   campo('etapa_'+e.id,etapaNaMedicao(e)+' · acumulado (%) · anterior '+base+'%','number',base,`required min="${base}" max="100" step="0.01"`);}).join('')+'<label class="wide">'+(medicaoJose()?'Descrição da medição':'Observações')+'<textarea name="observacoes" rows="3" '+(medicaoJose()?'required maxlength="10000"':'')+'></textarea></label>'+camposMedicaoJose()+'<label class="wide">Fotos (até 12, JPG/PNG/WebP, até 375 KB cada)<input id="fotosMedicao" type="file" multiple accept="image/jpeg,image/png,image/webp"></label>',async d=>{const fotos=await Promise.all([...$('fotosMedicao').files].map(f=>new Promise((resolve,reject)=>{if(f.size>375000){reject(Error('Foto acima de 375 KB.'));return;}const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(f);})));return api('/obras/medicoes','POST',{...d,arquivoMedicao:await arquivoMedicao(d.arquivoMedicao),obraId:o.id,fotos,itens:o.etapas.map(e=>({etapaId:e.id,atual:usarAvanco?Math.round((anterior(e)+Number(d['etapa_'+e.id]))*100)/100:Number(d['etapa_'+e.id])}))});});}
  // Restore submit visibility after a read-only team view.
  $('editor').addEventListener('close',()=>{$('salvarEditor').hidden=false;});
- window.obrasUI={api,abrir,campo,medicaoJose,etapaNaMedicao,camposMedicaoJose,arquivoMedicao,select,tabela,esc,brl,dia,carregar,detalhe,get obra(){return o},get pessoas(){return pessoas},get obras(){return obras},get tab(){return tab},get render(){return render},set render(fn){render=fn},admin,fin,erro};
+ window.obrasUI={api,abrir,campo,medicaoJose,etapaNaMedicao,camposMedicaoJose,arquivoMedicao,baixarModeloJose,select,tabela,esc,brl,dia,carregar,detalhe,get obra(){return o},get pessoas(){return pessoas},get obras(){return obras},get tab(){return tab},get render(){return render},set render(fn){render=fn},admin,fin,erro};
  carregar().catch(erro);
 })();

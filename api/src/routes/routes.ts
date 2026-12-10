@@ -74,6 +74,8 @@ routes.delete('/obras/planejamento/:id', requireRole(['ADMIN','SUPER_ADMIN']), o
 routes.post('/obras/planilhas/previa', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.previa);
 routes.post('/obras/planilhas/importar', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.importar);
 routes.get('/obras/planilhas', planilhasJose.somenteJose, planilhasJose.listar);
+routes.get('/obras/planilhas/modelo', planilhasJose.somenteJose, planilhasJose.modelo);
+routes.post('/obras/planilhas/etapas', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.importarEtapasModelo);
 routes.get('/obras/planilhas/:id', planilhasJose.somenteJose, planilhasJose.detalhe);
 routes.post('/obras/planilhas/:id/transferir', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.transferirEscopo);
 routes.post('/obras/planilhas/:id/ativar-escopo', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.ativarEscopo);

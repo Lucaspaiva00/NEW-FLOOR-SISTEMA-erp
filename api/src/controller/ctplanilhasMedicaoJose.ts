@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { gerarModeloJose, lerModeloJose, nomeModeloJose } from "../services/modeloMedicaoJose.service";
 import { Request, Response, NextFunction } from "express";
 import prisma from "../prisma";
 import { detectarPlanilha, validarXlsx, aplicarEdicoes, evolucaoAtual, gerarExcel, AbaPlanilha } from "../services/planilhasMedicaoJose.service";
@@ -60,6 +62,87 @@ async function obter(identificador: number): Promise<any> {
   if (!rows.length) throw Error("Planilha não encontrada na empresa José.");
   return rows[0];
 }
+export const modelo = handle(async (req, res) => {
+  const obraId = req.query.obraId === undefined ? null : id(req.query.obraId);
+  const modelo = await prisma.$transaction(async db => {
+    if (!obraId) return { linhas: [], periodos: [] };
+    const obra = await carregarObra(db, 5, obraId);
+    const [medicoes, registro] = await Promise.all([
+      db.medicaoObra.findMany({
+        where: { empresaId: 5, obraId, status: "APROVADA" }, orderBy: { fim: "asc" },
+        include: { itens: true },
+      }),
+      db.historicoObra.findFirst({
+        where: { empresaId: 5, obraId, acao: "IMPORTAR_ETAPAS_MODELO_EXCEL" }, orderBy: { id: "desc" },
+      }),
+    ]);
+    const metadados = registro?.depois as Record<string, { etapa: string; descricao: string; unidade: string }> | undefined;
+    const porcentagens = new Map(medicoes.at(-1)?.itens.map(item => [item.etapaId, Number(item.atual)]));
+    const idsCobranca = medicoes.flatMap(medicao => medicao.lancamentoId ? [medicao.lancamentoId] : []);
+    const cobrancas = await db.lancamentoFinanceiro.findMany({
+      where: { empresaId: 5, lancamentofinanceiroid: { in: idsCobranca }, status: { not: "CANCELADO" } },
+    });
+    const porId = new Map(cobrancas.map(cobranca => [cobranca.lancamentofinanceiroid, cobranca]));
+    const periodos = medicoes.map(medicao => {
+      const cobranca = medicao.lancamentoId ? porId.get(medicao.lancamentoId) : undefined;
+      const recebido = Number(cobranca?.valorPago ?? 0);
+      return {
+        inicio: medicao.inicio, fim: medicao.fim, vencimento: medicao.vencimento,
+        status: medicao.observacoes?.startsWith(MARCA_ESCOPO_JOSE) ? "Histórico importado" : "Aprovada",
+        valor: Number(medicao.valor), recebido, aReceber: dinheiro(Math.max(0, Number(cobranca?.valor ?? 0) - recebido)),
+      };
+    });
+    const linhas = obra.etapas.map((etapa: { id: number; nome: string; valor: unknown }) => {
+      const separador = etapa.nome.indexOf(" · ");
+      const codigo = separador < 0 ? String(etapa.id) : etapa.nome.slice(0, separador);
+      const detalhe = metadados?.[etapa.id];
+      return {
+        codigo, descricao: separador < 0 ? etapa.nome : etapa.nome.slice(separador + 3), etapa: "",
+        ...detalhe, valor: Number(etapa.valor), atual: porcentagens.get(etapa.id) ?? 0,
+      };
+    });
+    return { linhas, periodos };
+  }, { isolationLevel: "RepeatableRead" });
+  res.attachment("Modelo-Medicao-ConstruArty.xlsx");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(await gerarModeloJose(modelo.linhas, modelo.periodos));
+});
+
+export const importarEtapasModelo = handle(async (req, res) => {
+  const obraId = id(req.body?.obraId);
+  const linhas = (await lerModeloJose(req.body?.arquivo, true))!;
+  const total = dinheiro(linhas.reduce((soma, linha) => soma + linha.valor, 0));
+  const resultado = await prisma.$transaction(async db => {
+    await bloqueio(db, 5);
+    const obra = await carregarObra(db, 5, obraId);
+    if (obra.status === "CANCELADA" || obra.status === "CONCLUIDA") throw Error("Selecione uma obra ativa.");
+    if (await db.medicaoObra.count({ where: { empresaId: 5, obraId } })) {
+      throw Error("A obra já tem medições. Use Nova medição para registrar o próximo avanço.");
+    }
+    if (dinheiro(Number(obra.valorContrato)) !== total) {
+      const brl = (valor: number) => valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      throw Error("Total do Excel: " + brl(total) + ". Contrato da obra: " + brl(Number(obra.valorContrato)) + ". Confira os valores das etapas.");
+    }
+    const revisao = createHash("sha256").update(JSON.stringify({
+      obraId, etapas: obra.etapas.map((etapa: { id: number }) => etapa.id).sort((a: number, b: number) => a - b),
+      arquivo: req.body.arquivo,
+    })).digest("hex");
+    const previa = { total, revisao, etapas: linhas.map(linha => ({
+      codigo: linha.codigo, etapa: linha.etapa, descricao: linha.descricao, unidade: linha.unidade, valor: linha.valor,
+    })) };
+    if (req.body?.confirmar !== true) return previa;
+    if (req.body?.revisao !== revisao) throw Error("As etapas ou a planilha mudaram. Confira a prévia novamente.");
+    const metadados: Record<number, { etapa: string; descricao: string; unidade?: string }> = {};
+    await db.etapaObra.deleteMany({ where: { obraId } });
+    for (const linha of linhas) {
+      const etapa = await db.etapaObra.create({ data: { obraId, nome: nomeModeloJose(linha), valor: linha.valor } });
+      metadados[etapa.id] = { etapa: linha.etapa, descricao: linha.descricao, unidade: linha.unidade };
+    }
+    await historico(db, 5, obraId, req.usuario?.id, "IMPORTAR_ETAPAS_MODELO_EXCEL", obra.etapas, metadados);
+    return previa;
+  }, { isolationLevel: "Serializable" });
+  res.json(resultado);
+});
 export const previa = handle(async (req, res) => {
   const bytes = validarXlsx(req.body?.arquivo);
   res.json(await detectarPlanilha(bytes, req.body?.mapeamentos, true));

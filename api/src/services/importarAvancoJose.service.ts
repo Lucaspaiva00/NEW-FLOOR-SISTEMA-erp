@@ -1,3 +1,4 @@
+import { lerModeloJose, nomeModeloJose } from "./modeloMedicaoJose.service";
 import { detectarPlanilha, validarXlsx } from "./planilhasMedicaoJose.service";
 import { dinheiro, numero, texto } from "./obras.service";
 
@@ -8,6 +9,14 @@ const modelo = {
 
 export async function lerAvancosJose(empresaId: number, arquivo: unknown) {
   if (empresaId !== 5) throw Error("Importação de avanços exclusiva da ConstruArty.");
+  const modeloAtual = await lerModeloJose(arquivo);
+  if (modeloAtual) {
+    if (!modeloAtual.some(item => item.atual !== undefined)) throw Error("Preencha a porcentagem acumulada de pelo menos um item.");
+    return modeloAtual.filter(item => item.atual !== undefined).map(item => ({
+      codigo: item.codigo, chave: item.codigo.toLowerCase(), nome: nomeModeloJose(item),
+      valor: item.valor, atual: item.atual!,
+    }));
+  }
   const planilha = await detectarPlanilha(validarXlsx(arquivo), modelo);
   const aba = planilha.abas[0];
   if (!planilha.valida || planilha.abas.length !== 1 || !aba?.itens.length) {

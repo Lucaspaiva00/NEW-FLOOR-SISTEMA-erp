@@ -72,6 +72,27 @@
   escopoCivil();
  }
 
+ function importarEtapasModelo(){
+  const obra=u.obra;
+  const botaoSalvar=$('salvarEditor');
+  u.abrir('Importar etapas · '+obra.nome,
+   '<p class="wide">Preencha o modelo Excel com as etapas do contrato. O total deve ser igual a '+u.brl(obra.valorContrato)+'. Os percentuais serão usados depois em Nova medição.</p>'+
+   '<label class="wide">Modelo Excel preenchido<input name="arquivoMedicao" type="file" accept=".xlsx" required></label>',
+   async dados=>{
+    const arquivo=await u.arquivoMedicao(dados.arquivoMedicao);
+    const envio={obraId:obra.id,arquivo};
+    const previa=await u.api('/obras/planilhas/etapas','POST',envio);
+    if(u.obra?.id!==obra.id||!$('editor').open)return {continuar:true};
+    u.abrir('Conferir etapas · '+obra.nome,
+     '<p class="wide">As etapas abaixo substituirão as etapas atuais desta obra. Contrato: <strong>'+u.brl(previa.total)+'</strong>.</p>'+
+     '<div class="wide jose-escopo-tabela">'+u.tabela(['Item','Etapa','Descrição','Unidade','Valor contratado'],previa.etapas.map(linha=>
+      '<tr><td>'+u.esc(linha.codigo)+'</td><td>'+u.esc(linha.etapa)+'</td><td>'+u.esc(linha.descricao)+'</td><td>'+u.esc(linha.unidade)+'</td><td>'+u.brl(linha.valor)+'</td></tr>'))+'</div>',
+     ()=>u.api('/obras/planilhas/etapas','POST',{...envio,revisao:previa.revisao,confirmar:true}));
+    botaoSalvar.textContent='Confirmar etapas';
+    return {continuar:true};
+   });
+  botaoSalvar.textContent='Conferir etapas';
+ }
  function importarNoEscopo(){
   const obraId=u.obra.id;
   let arquivo, previa, nome, mapas={};
@@ -485,9 +506,28 @@
   }
   if(u.tab==='medicoes'){
    $('medir')?.addEventListener('click',prepararNovaMedicaoImportada,true);
+   if(!$('joseModeloExcel')){
+    const modelo=document.createElement('button');
+    modelo.type='button';modelo.id='joseModeloExcel';modelo.className='jose-obra-secondary';
+    modelo.textContent='Baixar modelo Excel';
+    modelo.onclick=()=>u.baixarModeloJose().catch(u.erro);
+    acoes.prepend(modelo);
+   }
+   if(!$('joseExportarEtapas')){
+    const exportar=document.createElement('button');
+    exportar.type='button';exportar.id='joseExportarEtapas';exportar.className='jose-obra-secondary';
+    exportar.textContent='Baixar Excel da obra';
+    exportar.onclick=()=>u.baixarModeloJose(u.obra.id).catch(u.erro);
+    acoes.prepend(exportar);
+   }
+   if(u.admin&&!u.obra.medicoes.length&&!$('joseImportarEtapas')){
+    const etapas=document.createElement('button');
+    etapas.type='button';etapas.id='joseImportarEtapas';etapas.textContent='Importar etapas do Excel';
+    etapas.onclick=importarEtapasModelo;acoes.prepend(etapas);
+   }
    if(u.admin&&!$('joseImportarMedicao')){
     const botao=document.createElement('button');
-    botao.type='button';botao.id='joseImportarMedicao';botao.textContent='Importar Excel';
+    botao.type='button';botao.id='joseImportarMedicao';botao.textContent='Importar planilha de engenharia';
     botao.onclick=importarNoEscopo;acoes.prepend(botao);
    }
    const planilhas=mover('abrirPlanilhasMedicaoJose',acoes);if(planilhas){planilhas.textContent='Planilhas da engenharia';planilhas.classList.add('jose-obra-secondary');}
