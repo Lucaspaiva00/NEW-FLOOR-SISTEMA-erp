@@ -414,12 +414,34 @@
   const lancamento=obra.financeiro.find(l=>l.lancamentofinanceiroid===selecionada?.lancamentoId);
   const recebido=centavos(lancamento?.valorPago||0);
   const saldo=lancamento?.status==='ABERTO'?Math.max(0,centavos(lancamento.valor)-recebido):0;
+  const periodos=editando?[]:medicoes.map((medicao,i)=>({
+   medicao,
+   titulo:(medicao.titulo||('Medição '+String(i+1).padStart(2,'0')))+(medicao.fim?' · '+u.dia(medicao.fim):'')+
+    (medicao.status==='RASCUNHO'?' · Rascunho':medicao.prevista?' · Prevista':''),
+   itens:new Map(medicao.itens.map(item=>[item.etapaId,item])),
+  }));
+  const celulaPeriodo=(avanco,acumulado)=>`<td style="white-space:nowrap"><strong>${percentual(avanco)}</strong><br><small>${percentual(acumulado)} acum.</small></td>`;
+  let acumuladoPeriodos=0;
+  const totaisPeriodos=periodos.map(({medicao})=>{
+   const valor=emCentavos(medicao.valor||0);
+   const acumulado=acumuladoPeriodos+valor;
+   if(medicao.status==='APROVADA'||importada)acumuladoPeriodos=acumulado;
+   return celulaPeriodo(contrato?valor/contrato*100:0,contrato?acumulado/contrato*100:0);
+  }).join('');
   const linhas=obra.etapas.map((etapa,indice)=>{
    const item=itens.get(etapa.id);
    const valor=centavos(etapa.valor);
    const acumulado=acumulados.get(etapa.id)||0;
+   let progresso=0;
+   const colunasPeriodos=periodos.map(({itens,medicao})=>{
+    const dado=itens.get(etapa.id);
+    if(!dado)return celulaPeriodo(0,progresso);
+    const atual=Number(dado.atual||0);
+    if(medicao.status==='APROVADA'||importada)progresso=atual;
+    return celulaPeriodo(atual-Number(dado.anterior||0),atual);
+   }).join('');
    return `<tr><td>${u.esc(etapa.codigo||(!importada&&etapa.nome.includes(" · ")?etapa.nome.split(" · ")[0]:importada?indice+1:etapa.id))}</td><th scope="row">${u.esc(etapa.nome)}${etapa.descricao?`<small class="jose-escopo-descricao">${u.esc(etapa.descricao)}</small>`:''}</th><td>${u.brl(etapa.valor)}</td>
-    <td>${percentual(contrato?valor/contrato*100:0)}</td>
+    <td>${percentual(contrato?valor/contrato*100:0)}</td>${colunasPeriodos}
     <td>${editando?`<input type="number" inputmode="decimal" data-avanco-item="${etapa.id}" data-anterior="${Number(item?.atual||0)}"
      data-valor="${valor}" data-acumulado="${acumulado}" min="0" max="${(100-Number(item?.atual||0)).toFixed(2)}" step="0.01"
      aria-label="Avanço de ${u.esc(etapa.nome)}" value="${u.esc(edicaoAvanco.percentuais.get(etapa.id)||'')}" placeholder="0" ${Number(item?.atual||0)>=100?'disabled':''}>`:percentual(Number(item?.atual||0)-Number(item?.anterior||0))}</td>
@@ -438,9 +460,10 @@
     `<option value="${m.id}" ${m===selecionada?'selected':''}>${u.esc(m.titulo||('Medição '+String(i+1).padStart(2,'0')))} · ${m.fim?u.dia(m.fim):'Sem data'}${m.status==='RASCUNHO'?' · Rascunho':m.observacoes?.startsWith('Marco inicial importado da engenharia')?' · Histórico importado':''}</option>`).join('')}</select></label>`:''}
    </div>
    ${editando?'<div class="jose-escopo-recebimento"><strong>Valor desta medição <span id="joseTotalAvanco"></span></strong><button type="button" id="joseConferirAvanco">Conferir e salvar</button><button type="button" id="joseCancelarAvanco">Cancelar edição</button></div>':''}
-   <div class="obra-table-wrap">${u.tabela(['Item','Etapa / descrição','Valor da etapa','% do contrato',editando?'Avanço nesta medição (%)':'% na medição','% acumulado','Valor medido','Valor acumulado','Saldo a medir'],linhas)
+   ${periodos.length?'<p>Em cada coluna de medição, veja o avanço do período e o percentual acumulado.</p>':''}
+   <div class="obra-table-wrap">${u.tabela(['Item','Etapa / descrição','Valor da etapa','% do contrato',...periodos.map(p=>p.titulo),editando?'Avanço nesta medição (%)':'% na medição','% acumulado','Valor medido','Valor acumulado','Saldo a medir'],linhas)
     .replace('</table>',`<tfoot><tr><th colspan="2" scope="row">Total da obra</th><td>${u.brl(obra.valorContrato)}</td>
-    <td>${percentual(contrato?100:0)}</td><td data-total-avanco>${percentual(contrato?emCentavos(selecionada?.valor||0)/contrato*100:0)}</td>
+    <td>${percentual(contrato?100:0)}</td>${totaisPeriodos}<td data-total-avanco>${percentual(contrato?emCentavos(selecionada?.valor||0)/contrato*100:0)}</td>
     <td data-total-acumulado-avanco>${percentual(contrato?totalAcumulado/contrato*100:0)}</td><td data-valor-avanco>${u.brl(selecionada?.valor)}</td>
     <td data-valor-acumulado-avanco>${u.brl(totalAcumulado/100)}</td><td data-saldo-avanco>${u.brl((contrato-totalAcumulado)/100)}</td></tr></tfoot></table>`)}</div>
    ${editando?'':importada?`<div class="jose-escopo-recebimento">Planilha importada · Clique em <strong>Nova medição</strong> para lançar avanço.
