@@ -88,9 +88,11 @@ test('José consulta a composição e registra recebimento na cobrança da medi�
   obra.financeiro=[{lancamentofinanceiroid:20,status:'ABERTO',valor:15000,valorPago:2000}];
   await wait(()=>!!d.getElementById('joseObraEquipeAcoes'));
   (d.querySelector('[data-tab="medicoes"]') as HTMLElement).click();
-  await wait(()=>d.querySelectorAll('#consultaObras tbody tr').length===2);
+  await wait(()=>d.querySelectorAll('#consultaObras tbody:first-of-type tr').length===2);
   assert.equal(d.getElementById('joseEscopoMedicao'),null);
-  const linhas=Array.from(d.querySelectorAll('#consultaObras tbody tr'),r=>Array.from(r.cells,c=>c.textContent));
+  assert.equal(d.querySelector('#joseEscopoNaTabela')?.closest('table'),d.querySelector('#consultaObras table'));
+  assert.match(d.querySelector('#joseEscopoNaTabela')!.textContent!,/Escopo de mão de obra civil.*Total da obra/s);
+  const linhas=Array.from(d.querySelectorAll('#consultaObras tbody:first-of-type tr'),r=>Array.from(r.cells,c=>c.textContent));
   assert.deepEqual(linhas.map(r=>r.slice(3,5)),[['22%','37%'],['15%','15%']]);
   assert.match(linhas[0][1]!,/Execução da fundação\s+Conferida em campo/);
   assert.match(linhas[0][1]!,/15\.000,00/);

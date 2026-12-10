@@ -425,17 +425,19 @@
   const painel=document.createElement('section');
   painel.id='joseEscopoCivil';
   painel.innerHTML=`<div class="jose-escopo-cabecalho">
-   <div><h3>Escopo de mão de obra civil</h3><p>Valor total da obra <strong>${u.brl(obra.valorContrato)}</strong></p></div>
+   <div>${importada||editando?'<h3>Escopo de mão de obra civil</h3>':''}<p>Valor total da obra <strong>${u.brl(obra.valorContrato)}</strong></p></div>
    ${editando?'<p>Digite o avanço novo em cada item. Os valores mudam na hora.</p>':'<label>Origem dos dados<select id="joseEscopoFonte" disabled><option value="">Medições do ERP</option></select></label>'}
    ${abasImportadas.length>1?`<label>Aba<select id="joseEscopoAba">${abasImportadas.map(a=>`<option value="${a.indice}" ${a===abaImportada?'selected':''}>${u.esc(a.nome)}</option>`).join('')}</select></label>`:''}
    ${importada&&u.admin?'<button type="button" class="jose-obra-secondary" id="joseTransferirPlanilha">Vincular à obra correta</button>':''}
    </div>
    ${editando?'<div class="jose-escopo-recebimento"><strong>Valor desta medição <span id="joseTotalAvanco"></span></strong><button type="button" id="joseConferirAvanco">Conferir e salvar</button><button type="button" id="joseCancelarAvanco">Cancelar edição</button></div>':''}
+   ${!importada&&!editando?'<template id="joseEscopoLinhas">':''}
    <div class="obra-table-wrap">${u.tabela(['Item','Etapa / descrição','Valor da etapa','% do contrato',...(editando?['Avanço nesta medição (%)','% acumulado','Valor medido']:['% acumulado']),'Valor acumulado','Saldo a medir'],linhas)
     .replace('</table>',`<tfoot><tr><th colspan="2" scope="row">Total da obra</th><td>${u.brl(obra.valorContrato)}</td>
     <td>${percentual(contrato?100:0)}</td>${editando?`<td data-total-avanco>${percentual(contrato?emCentavos(selecionada?.valor||0)/contrato*100:0)}</td>`: ''}
     <td data-total-acumulado-avanco>${percentual(contrato?totalAcumulado/contrato*100:0)}</td>${editando?`<td data-valor-avanco>${u.brl(selecionada?.valor)}</td>`: ''}
     <td data-valor-acumulado-avanco>${u.brl(totalAcumulado/100)}</td><td data-saldo-avanco>${u.brl((contrato-totalAcumulado)/100)}</td></tr></tfoot></table>`)}</div>
+   ${!importada&&!editando?'</template>':''}
    ${importada&&medicoes.length?`<div class="obra-table-wrap">${u.tabela(['Medição da planilha','Data','Valor','% no período','% acumulado','Status'],medicoes.map((m,i)=>{
     const acumulado=medicoes.slice(0,i+1).reduce((s,p)=>s+emCentavos(p.valor),0);
     return `<tr><td>${u.esc(m.titulo)}</td><td>${m.fim?u.dia(m.fim):'—'}</td><td>${u.brl(m.valor)}</td>
@@ -445,8 +447,8 @@
    ${editando?'':importada?`<div class="jose-escopo-recebimento">Planilha importada · Clique em <strong>Nova medição</strong> para lançar avanço.
    ${obra.etapas.some(e=>(acumulados.get(e.id)||0)-centavos(e.valor)>0.5)?'<strong>Confira as etapas com valor acumulado acima do valor vigente.</strong>':''}</div>`:''}`;
   $('joseEscopoCivil')?.remove();
-  if(importada||editando)$('consultaObras')?.before(painel);
-  else $('consultaObras')?.after(painel);
+  $('consultaObras')?.before(painel);
+  u.anexarEscopoJose();
   if(editando){configurarAvanco(painel,obra.etapas,contrato);return;}
   listarImportadas(painel,u.obra.id).catch(erro=>{
    if(painel.isConnected)painel.querySelector('#joseEscopoFonte').options[0].text='Medições do ERP · Planilhas indisponíveis';
@@ -458,6 +460,27 @@
    $('joseEscopoAba').focus();
   });
  }
+
+ u.anexarEscopoJose=()=>{
+  $('joseEscopoNaTabela')?.remove();
+  const tabela=$('consultaObras')?.querySelector('table');
+  const origem=$('joseEscopoLinhas')?.content.querySelector('table');
+  if(!tabela||!origem||tabela.tHead?.rows[0]?.cells.length!==9)return;
+  const grupo=tabela.createTBody();
+  grupo.id='joseEscopoNaTabela';
+  const titulo=document.createElement('th');
+  titulo.scope='rowgroup';
+  titulo.colSpan=9;
+  titulo.textContent='Escopo de mão de obra civil';
+  grupo.insertRow().append(titulo);
+  for(const linha of [...origem.rows]){
+   const copia=linha.cloneNode(true);
+   // A grade de medições tem duas colunas a mais que o resumo contratual.
+   for(const celula of [...copia.cells].slice(-2))celula.colSpan=2;
+   if(linha.parentNode===origem.tFoot)copia.style.fontWeight='bold';
+   grupo.append(copia);
+  }
+ };
 
  u.resumoMedicoesJose=()=>{
   const obra=u.obra;
