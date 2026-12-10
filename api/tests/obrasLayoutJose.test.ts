@@ -89,12 +89,12 @@ test('José consulta a composição e registra recebimento na cobrança da medi�
   await wait(()=>!!d.getElementById('joseObraEquipeAcoes'));
   (d.querySelector('[data-tab="medicoes"]') as HTMLElement).click();
   const linha=()=>Array.from(d.querySelectorAll('#joseEscopoCivil tbody tr:first-child > *'),c=>c.textContent);
-  assert.deepEqual(linha().slice(3,6),['60%','25%','50%']);
-  assert.match(linha()[7]!,/30\.000,00/);
+  assert.deepEqual(linha().slice(3,8),['60%','25%25% acum.','25%50% acum.','25%','50%']);
+  assert.match(linha()[9]!,/30\.000,00/);
   assert.equal(d.getElementById('joseReceberMedicao'),null);
   const select=d.getElementById('joseEscopoMedicao') as HTMLSelectElement;
   select.value='1';select.dispatchEvent(new w.Event('change',{bubbles:true}));
-  assert.match(linha()[7]!,/15\.000,00/);
+  assert.match(linha()[9]!,/15\.000,00/);
   (d.getElementById('joseReceberMedicao') as HTMLElement).click();
   await wait(()=>d.getElementById('editor')!.hasAttribute('open'));
   const preencher=(nome:string,valor:string)=>{(d.querySelector('#editor [name="'+nome+'"]') as HTMLInputElement).value=valor;};
