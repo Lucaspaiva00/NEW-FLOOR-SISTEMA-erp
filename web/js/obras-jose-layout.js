@@ -444,8 +444,9 @@
    }))}</div>`:''}
    ${editando?'':importada?`<div class="jose-escopo-recebimento">Planilha importada · Clique em <strong>Nova medição</strong> para lançar avanço.
    ${obra.etapas.some(e=>(acumulados.get(e.id)||0)-centavos(e.valor)>0.5)?'<strong>Confira as etapas com valor acumulado acima do valor vigente.</strong>':''}</div>`:''}`;
-  if($('joseEscopoCivil'))$('joseEscopoCivil').replaceWith(painel);
-  else $('consultaObras')?.before(painel);
+  $('joseEscopoCivil')?.remove();
+  if(importada||editando)$('consultaObras')?.before(painel);
+  else $('consultaObras')?.after(painel);
   if(editando){configurarAvanco(painel,obra.etapas,contrato);return;}
   listarImportadas(painel,u.obra.id).catch(erro=>{
    if(painel.isConnected)painel.querySelector('#joseEscopoFonte').options[0].text='Medições do ERP · Planilhas indisponíveis';
@@ -473,7 +474,7 @@
    const saldo=lancamento?.status==='ABERTO'?Math.max(0,centavos(lancamento.valor)-centavos(lancamento.valorPago||0)):0;
    const pct=v=>contrato?percentual(v/contrato*100):'—';
    resumo.set(medicao.id,{
-    titulo:'Medição '+String(i+1).padStart(2,'0'),
+    titulo:'Medição '+String(i+1).padStart(2,'0'),descricao:medicao.observacoes,
     periodo:pct(valor),acumulado:medicao.status==='CANCELADA'?'—':pct(parcial),
     recebido:lancamento?u.brl(lancamento.valorPago):'—',saldo:lancamento?u.brl(saldo/100):'—',
     receber:u.fin&&saldo>0?botao=>registrarRecebimento(botao,lancamento,saldo):null,

@@ -82,7 +82,7 @@ test('José consulta a composição e registra recebimento na cobrança da medi�
  try{
   obra.etapas=[{id:1,nome:'Fundação',valor:60000},{id:2,nome:'Revestimento',valor:40000}];
   obra.medicoes=[
-   {id:2,fim:'2026-10-25',status:'RASCUNHO',valor:22000,itens:[{etapaId:1,anterior:25,atual:50,valor:15000},{etapaId:2,anterior:0,atual:17.5,valor:7000}]},
+   {id:2,fim:'2026-10-25',status:'RASCUNHO',observacoes:'Execução da fundação\nConferida em campo',valor:22000,itens:[{etapaId:1,anterior:25,atual:50,valor:15000},{etapaId:2,anterior:0,atual:17.5,valor:7000}]},
    {id:1,fim:'2026-10-10',status:'APROVADA',valor:15000,lancamentoId:20,itens:[{etapaId:1,anterior:0,atual:25,valor:15000},{etapaId:2,anterior:0,atual:0,valor:0}]},
   ];
   obra.financeiro=[{lancamentofinanceiroid:20,status:'ABERTO',valor:15000,valorPago:2000}];
@@ -91,7 +91,9 @@ test('José consulta a composição e registra recebimento na cobrança da medi�
   await wait(()=>d.querySelectorAll('#consultaObras tbody tr').length===2);
   assert.equal(d.getElementById('joseEscopoMedicao'),null);
   const linhas=Array.from(d.querySelectorAll('#consultaObras tbody tr'),r=>Array.from(r.cells,c=>c.textContent));
-  assert.deepEqual(linhas.map(r=>r.slice(2,4)),[['22%','37%'],['15%','15%']]);
+  assert.deepEqual(linhas.map(r=>r.slice(3,5)),[['22%','37%'],['15%','15%']]);
+  assert.match(linhas[0][1]!,/Execução da fundação\s+Conferida em campo/);
+  assert.match(linhas[0][1]!,/15\.000,00/);
   (d.querySelector('[data-jose-receber="1"]') as HTMLElement).click();
   await wait(()=>d.getElementById('editor')!.hasAttribute('open'));
   const preencher=(nome:string,valor:string)=>{(d.querySelector('#editor [name="'+nome+'"]') as HTMLInputElement).value=valor;};
