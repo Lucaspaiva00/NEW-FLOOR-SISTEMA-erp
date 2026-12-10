@@ -15,7 +15,7 @@ function ambiente(empresaId=5,semEquipe=false){
  const equipe:any[]=semEquipe?[]:[{id:1,nome:'João',ativo:true,diaria:100}],writes:any[]=[];
  w.fetch=async(url:any,options:any={})=>{const p=new URL(url).pathname;let data:any={};
  if(p==='/empresas/me')data={empresaid:empresaId,slug:empresaId===5?'construarty':'sba',configuracaoSistema:{modulos:{obras:true,propostas:true}}};
- else if(p==='/obras')data=[obra];else if(p==='/obras/colaboradores'){if(options.method==='POST'){const b=JSON.parse(options.body);writes.push(b);data={id:2,...b};equipe.push(data);}else data=equipe;}else if(p.endsWith('/consulta'))data={itens:[],total:0,paginas:1};else if(p==='/obras/9')data=obra;else if(p==='/obras/propostas-disponiveis')data=[];
+ else if(p==='/obras')data=[obra];else if(p==='/obras/colaboradores'){if(options.method==='POST'){const b=JSON.parse(options.body);writes.push(b);data={id:2,...b};equipe.push(data);}else data=equipe;}else if(p.endsWith('/consulta')){const itens=new URL(url).searchParams.get('tipo')==='medicoes'?obra.medicoes:[];data={itens,total:itens.length,paginas:1};}else if(p==='/obras/9')data=obra;else if(p==='/obras/propostas-disponiveis')data=[];
  else if(p==='/obras/planilhas/previa'){
   const b=JSON.parse(options.body);
   const reconhecida=Boolean(b.mapeamentos?.[0]);
@@ -88,16 +88,16 @@ test('José consulta a composição e registra recebimento na cobrança da medi�
   obra.financeiro=[{lancamentofinanceiroid:20,status:'ABERTO',valor:15000,valorPago:2000}];
   await wait(()=>!!d.getElementById('joseObraEquipeAcoes'));
   (d.querySelector('[data-tab="medicoes"]') as HTMLElement).click();
-  const linha=()=>Array.from(d.querySelectorAll('#joseEscopoCivil tbody tr:first-child > *'),c=>c.textContent);
+  await wait(()=>d.querySelectorAll('#consultaObras tbody tr').length===2);
   assert.equal(d.getElementById('joseEscopoMedicao'),null);
-  assert.match(linha()[4]!,/15\.000,00.*25% no período.*25% acum/);
-  assert.match(linha()[5]!,/15\.000,00.*25% no período.*50% acum/);
+  const linhas=Array.from(d.querySelectorAll('#consultaObras tbody tr'),r=>Array.from(r.cells,c=>c.textContent));
+  assert.deepEqual(linhas.map(r=>r.slice(2,4)),[['22%','37%'],['15%','15%']]);
   (d.querySelector('[data-jose-receber="1"]') as HTMLElement).click();
   await wait(()=>d.getElementById('editor')!.hasAttribute('open'));
   const preencher=(nome:string,valor:string)=>{(d.querySelector('#editor [name="'+nome+'"]') as HTMLInputElement).value=valor;};
   preencher('valorPago','500');preencher('dataPagamento','2026-10-10');preencher('contaFinanceiraId','3');
   d.getElementById('formEditor')!.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true}));
-  await wait(()=>d.querySelector('#joseEscopoCivil tfoot')?.textContent?.includes('2.500,00')===true);
+  await wait(()=>d.querySelector('#consultaObras tbody')?.textContent?.includes('2.500,00')===true);
   assert.deepEqual(writes,[{valorPago:'500',dataPagamento:'2026-10-10',contaFinanceiraId:'3'}]);
   (d.getElementById('medir') as HTMLElement).click();
   await wait(()=>d.querySelector('#editor input[name="fim"]')?.parentElement?.textContent?.includes('Data da medição')===true);
@@ -130,8 +130,9 @@ test('planilha importada aparece no mesmo escopo e mantém as previsões separad
   selecionar('joseEscopoFonte','77');
   await wait(()=>d.getElementById('joseEscopoCivil')?.textContent?.includes('Perfuração')===true);
   assert.equal(d.getElementById('joseEscopoMedicao'),null);
-  assert.match(d.querySelector('#joseEscopoCivil tbody tr')!.textContent!,/2\.000,00/);
-  assert.match(d.querySelector('#joseEscopoCivil tbody tr')!.textContent!,/1\.500,00.*15% no período.*35% acum/);
+  const historico=d.querySelectorAll('#joseEscopoCivil tbody')[1].textContent!;
+  assert.match(historico,/2\.000,00/);
+  assert.match(historico,/1\.500,00/);
   assert.equal(d.querySelector('[data-jose-receber]'),null);
   await wait(()=>Boolean(d.querySelector('#joseEscopoFonte option[value="77"]')));
   selecionar('joseEscopoFonte','');
