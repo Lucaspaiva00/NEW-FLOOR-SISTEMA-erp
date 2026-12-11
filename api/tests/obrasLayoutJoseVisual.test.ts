@@ -7,7 +7,7 @@ test('gestão de obras do José tem barra compacta, ações contextuais e modais
  const web=path.resolve(process.cwd(),'../web'),bootstrap=await fetch('https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css');assert.equal(bootstrap.ok,true);
  const css=await bootstrap.text(),browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
  try{const page=await browser.newPage(),errors:string[]=[],writes:string[]=[];page.on('pageerror',e=>errors.push(String(e)));
- const obra={id:9,nome:'Cronograma Holambra',clienteId:1,valorContrato:100000,etapas:[],apontamentos:[],despesas:[],medicoes:[],financeiro:[],resumo:{custoTotal:0,custoMaoObra:0,custoDespesas:0,medido:0,recebido:0,aReceber:0}};
+ const obra={id:9,nome:'Cronograma Holambra',clienteId:1,valorContrato:100000,etapas:[{id:1,nome:"1 · Demolição de paredes",valor:100000}],apontamentos:[],despesas:[],medicoes:[],financeiro:[],resumo:{custoTotal:0,custoMaoObra:0,custoDespesas:0,medido:0,recebido:0,aReceber:0}};
  await page.evaluateOnNewDocument(()=>localStorage.setItem('usuarioLogado',JSON.stringify({token:'teste-sem-credenciais',usuario:{role:'ADMIN',nome:'José'}})));
  await page.setRequestInterception(true);page.on('request',r=>{void(async()=>{
  const url=new URL(r.url()),cors={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,OPTIONS'};
@@ -31,12 +31,22 @@ test('gestão de obras do José tem barra compacta, ações contextuais e modais
   await page.setViewport({width,height});await page.goto('https://erp.test/obras.html',{waitUntil:'networkidle0'});
   await page.waitForSelector('#joseObraEquipeAcoes');await page.waitForFunction(()=>document.querySelector('#consultaObras')?.textContent?.includes('Nenhum'));
   assert.equal(await page.$eval('body',e=>e.scrollWidth<=innerWidth),true);
-  assert.equal(await page.$$eval('.toolbar>button',bs=>bs.filter(b=>b.getClientRects().length).length),1);
-  assert.equal(await page.$eval('#joseObraFiltros',e=>(e as HTMLDetailsElement).open),false);
+  assert.equal(await page.$$eval('.toolbar>button',bs=>bs.filter(b=>b.getClientRects().length).length),0);
+  assert.equal(await page.$eval('#filtros',e=>getComputedStyle(e).display),'none');
   await page.locator('#novoColaboradorDireto').click();await page.waitForSelector('#editor[open]');assert.equal(await page.$eval('#tituloEditor',e=>e.textContent),'Novo colaborador');assert.ok(await page.$('#editor input[name="nome"]'));await centro();await page.locator('#cancelarEditor').click();
   await page.locator('#joseObraEquipeAcoes>summary').click();await page.locator('#equipe').click();await page.waitForSelector('#editor[open]');await centro();await page.locator('#cancelarEditor').click();
-  await page.locator('[data-tab="medicoes"]').click();await page.waitForFunction(()=>document.querySelector('.section-head')?.contains(document.getElementById('abrirPlanilhasMedicaoJose')));
-  await page.locator('[data-tab="custos"]').click();await page.waitForFunction(()=>document.getElementById('joseObraGuardar')?.contains(document.getElementById('abrirPlanilhasMedicaoJose')));
+  await page.locator('[data-tab="medicoes"]').click();await page.waitForSelector('#joseEscopoNaTabela');
+  assert.equal(await page.$eval('#consultaObras thead',e=>getComputedStyle(e).display),'none');
+  assert.equal(await page.$eval('#joseEscopoNaTabela',e=>getComputedStyle(e).display),'table-row-group');
+  assert.equal(await page.$eval('body',e=>e.scrollWidth<=innerWidth),true);
+  await page.locator('#joseObraMais>summary').click();
+  await page.waitForSelector('#joseImportarMedicao',{visible:true});
+  await page.waitForSelector('#joseExportarEtapas',{visible:true});
+  await page.waitForSelector('#medir',{visible:true});
+  assert.equal(await page.$('#joseModeloExcel'),null);
+  assert.equal(await page.$eval('#abrirPlanilhasMedicaoJose',e=>e.getClientRects().length),0);
+  await page.locator('[data-tab="custos"]').click();
+  await page.waitForSelector('#joseImportarMedicao',{hidden:true});
   await page.locator('#joseObraMais>summary').click();await page.waitForSelector('#importarPlanilha',{visible:true,timeout:5000}).catch(async e=>{throw Error(String(e)+' · '+JSON.stringify(await page.evaluate(()=>({menu:document.getElementById('joseObraMais')?.outerHTML,errors:document.getElementById('mensagem')?.textContent}))));});await page.locator('#importarPlanilha').click();await page.waitForSelector('#arquivoImportacao');await centro();await page.locator('#cancelarEditor').click();
  }
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
