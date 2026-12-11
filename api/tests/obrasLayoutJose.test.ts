@@ -16,6 +16,11 @@ function ambiente(empresaId=5,semEquipe=false){
  w.fetch=async(url:any,options:any={})=>{const p=new URL(url).pathname;let data:any={};
  if(p==='/empresas/me')data={empresaid:empresaId,slug:empresaId===5?'construarty':'sba',configuracaoSistema:{modulos:{obras:true,propostas:true}}};
  else if(p==='/obras')data=[obra];else if(p==='/obras/colaboradores'){if(options.method==='POST'){const b=JSON.parse(options.body);writes.push(b);data={id:2,...b};equipe.push(data);}else data=equipe;}else if(p.endsWith('/consulta')){const itens=new URL(url).searchParams.get('tipo')==='medicoes'?obra.medicoes:[];data={itens,total:itens.length,paginas:1};}else if(p==='/obras/9')data=obra;else if(p==='/obras/propostas-disponiveis')data=[];
+ else if(p==='/obras/planilhas/etapas'){
+  const b=JSON.parse(options.body);
+  if(b.confirmar)writes.push(b);
+  data=b.arquivo==='TU9ERUxP'?{modelo:true,total:100000,revisao:'revisao',etapas:[{codigo:'1',etapa:'Fundação',descricao:'Fundação',valor:100000}]}:{modelo:false};
+ }
  else if(p==='/obras/planilhas/previa'){
   const b=JSON.parse(options.body);
   const reconhecida=Boolean(b.mapeamentos?.[0]);
@@ -151,7 +156,7 @@ test('importação na aba de medições permite corrigir os campos e abre o resu
   (d.querySelector('[data-tab="medicoes"]') as HTMLElement).click();
   (d.getElementById('joseImportarMedicao') as HTMLElement).click();
   const input=d.getElementById('joseExcelMedicao')!;
-  Object.defineProperty(input,'files',{value:[{name:'engenharia.xlsx',size:150,arrayBuffer:async()=>new Uint8Array([80,75]).buffer}]});
+  Object.defineProperty(input,'files',{value:[new w.File(['PK'],'engenharia.xlsx')]});
   const enviar=()=>d.getElementById('formEditor')!.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true}));
   enviar();
   await wait(()=>!!d.getElementById('joseValidarMapa')&&!(d.getElementById('salvarEditor') as HTMLButtonElement).disabled);
@@ -164,6 +169,25 @@ test('importação na aba de medições permite corrigir os campos e abre o resu
   assert.equal(writes[0].mapeamentos[0].colunasMedicoes,'D');
   assert.equal(writes[0].mapeamentos[0].valor,'C');
   assert.equal(writes[0].obraId,9);
+ }finally{dom.window.close();}
+});
+
+test('Importar planilha reconhece o modelo ConstruArty e confirma sem mapear colunas',async()=>{
+ const {dom,w,d,writes}=ambiente();
+ try{
+  await wait(()=>!!d.getElementById('joseObraEquipeAcoes'));
+  (d.querySelector('[data-tab="medicoes"]') as HTMLElement).click();
+  (d.getElementById('joseImportarMedicao') as HTMLElement).click();
+  Object.defineProperty(d.getElementById('joseExcelMedicao'),'files',{value:[new w.File(['MODELO'],'modelo.xlsx')]});
+  const enviar=()=>d.getElementById('formEditor')!.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true}));
+  enviar();
+  await wait(()=>d.getElementById('salvarEditor')?.textContent==='Importar etapas');
+  assert.equal(d.getElementById('joseValidarMapa'),null);
+  assert.match(d.getElementById('camposEditor')!.textContent!,/Fundação/);
+  enviar();
+  await wait(()=>writes.length===1&&!d.getElementById('editor')?.hasAttribute('open'));
+  assert.equal(writes[0].revisao,'revisao');
+  assert.equal(writes[0].confirmar,true);
  }finally{dom.window.close();}
 });
 

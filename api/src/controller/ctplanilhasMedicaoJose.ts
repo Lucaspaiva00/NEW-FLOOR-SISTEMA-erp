@@ -110,14 +110,17 @@ export const modelo = handle(async (req, res) => {
 
 export const importarEtapasModelo = handle(async (req, res) => {
   const obraId = id(req.body?.obraId);
-  const linhas = (await lerModeloJose(req.body?.arquivo, true))!;
+  const detectar = req.body?.detectar === true && req.body?.confirmar !== true;
+  const linhas = await lerModeloJose(req.body?.arquivo, !detectar);
+  if (!linhas) { res.json({ modelo: false }); return; }
   const total = dinheiro(linhas.reduce((soma, linha) => soma + linha.valor, 0));
   const resultado = await prisma.$transaction(async db => {
     await bloqueio(db, 5);
     const obra = await carregarObra(db, 5, obraId);
     if (obra.status === "CANCELADA" || obra.status === "CONCLUIDA") throw Error("Selecione uma obra ativa.");
     if (await db.medicaoObra.count({ where: { empresaId: 5, obraId } })) {
-      throw Error("A obra já tem medições. Use Nova medição para registrar o próximo avanço.");
+      if (detectar && linhas.some(linha => linha.atual !== undefined)) return { modelo: true, proximaMedicao: true };
+      throw Error("Esta obra já tem medições e a planilha contém apenas etapas. Para lançar um avanço, use o Excel da obra e preencha a Porcentagem acumulada.");
     }
     if (dinheiro(Number(obra.valorContrato)) !== total) {
       const brl = (valor: number) => valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -127,7 +130,7 @@ export const importarEtapasModelo = handle(async (req, res) => {
       obraId, etapas: obra.etapas.map((etapa: { id: number }) => etapa.id).sort((a: number, b: number) => a - b),
       arquivo: req.body.arquivo,
     })).digest("hex");
-    const previa = { total, revisao, etapas: linhas.map(linha => ({
+    const previa = { modelo: true, total, revisao, etapas: linhas.map(linha => ({
       codigo: linha.codigo, etapa: linha.etapa, descricao: linha.descricao, unidade: linha.unidade, valor: linha.valor,
     })) };
     if (req.body?.confirmar !== true) return previa;

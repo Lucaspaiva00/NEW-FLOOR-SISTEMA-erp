@@ -24,7 +24,9 @@ export async function gerarModeloJose(linhas: LinhaModeloJose[] = [], historico:
   livro.calcProperties.fullCalcOnLoad = true;
   const aba = livro.addWorksheet(abaModelo, { views: [{ state: "frozen", ySplit: 3, xSplit: 1, showGridLines: false }] });
   aba.columns = [13, 25, 44, 13, 18, 15, 19, 20, 16, 18, 18, 18].map(width => ({ width }));
-  aba.mergeCells("A1:L1");
+  aba.mergeCells("A1:H1");
+  aba.mergeCells("I1:J1");
+  aba.mergeCells("K1:L1");
   aba.getCell("A1").value = "ConstruArty | Escopo e medição de obra";
   aba.mergeCells("A2:L2");
   aba.getCell("A2").value = "Preencha as células azuis. Use o mesmo código em todas as medições. Informe o percentual acumulado (ex.: 25%).";
@@ -41,6 +43,9 @@ export async function gerarModeloJose(linhas: LinhaModeloJose[] = [], historico:
   const total = linhas.reduce((soma, linha) => soma + linha.valor, 0);
   const acumulado = linhas.reduce((soma, linha) => soma + Math.round(linha.valor * (linha.atual ?? 0)) / 100, 0);
   const moeda = '"R$" #,##0.00';
+  aba.getCell("I1").value = "Total contratado";
+  aba.getCell("K1").value = { formula: "SUM(E4:E103)", result: total };
+  aba.getCell("K1").numFmt = moeda;
   for (let n = 4; n < 4 + limite; n++) {
     const linha = linhas[n - 4];
     if (linha) {

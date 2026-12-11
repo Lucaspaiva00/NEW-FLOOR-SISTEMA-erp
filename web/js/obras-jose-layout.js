@@ -70,29 +70,19 @@
   escopoCivil();
  }
 
- function importarEtapasModelo(){
-  const obra=u.obra;
-  const botaoSalvar=$('salvarEditor');
-  u.abrir('Importar etapas · '+obra.nome,
-   '<p class="wide">Preencha o modelo Excel com as etapas do contrato. O total deve ser igual a '+u.brl(obra.valorContrato)+'. Os percentuais serão usados depois em Nova medição.</p>'+
-   '<label class="wide">Modelo Excel preenchido<input name="arquivoMedicao" type="file" accept=".xlsx" required></label>',
-   async dados=>{
-    const arquivo=await u.arquivoMedicao(dados.arquivoMedicao);
-    const envio={obraId:obra.id,arquivo};
-    const previa=await u.api('/obras/planilhas/etapas','POST',envio);
-    if(u.obra?.id!==obra.id||!$('editor').open)return {continuar:true};
-    u.abrir('Conferir etapas · '+obra.nome,
-     '<p class="wide">As etapas abaixo substituirão as etapas atuais desta obra. Contrato: <strong>'+u.brl(previa.total)+'</strong>.</p>'+
-     '<div class="wide jose-escopo-tabela">'+u.tabela(['Item','Etapa','Descrição','Unidade','Valor contratado'],previa.etapas.map(linha=>
-      '<tr><td>'+u.esc(linha.codigo)+'</td><td>'+u.esc(linha.etapa)+'</td><td>'+u.esc(linha.descricao)+'</td><td>'+u.esc(linha.unidade)+'</td><td>'+u.brl(linha.valor)+'</td></tr>'))+'</div>',
-     ()=>u.api('/obras/planilhas/etapas','POST',{...envio,revisao:previa.revisao,confirmar:true}));
-    botaoSalvar.textContent='Confirmar etapas';
-    return {continuar:true};
+ function conferirEtapasModelo(obra,envio,previa){
+  u.abrir('Conferir importação · '+obra.nome,
+   '<p class="wide"><strong>'+previa.etapas.length+' etapas · '+u.brl(previa.total)+'</strong>. Ao confirmar, elas substituem as etapas atuais da obra.</p>'+
+   '<div class="wide obra-table-wrap">'+u.tabela(['Item','Etapa / descrição','Valor contratado'],previa.etapas.map(linha=>
+    '<tr><td>'+u.esc(linha.codigo)+'</td><td>'+u.esc([...new Set([linha.etapa,linha.descricao].filter(Boolean))].join(' · '))+'</td><td>'+u.brl(linha.valor)+'</td></tr>'))+'</div>',
+   ()=>{
+    if(u.obra?.id!==obra.id)throw Error('Selecione novamente a obra para importar.');
+    return u.api('/obras/planilhas/etapas','POST',{...envio,revisao:previa.revisao,confirmar:true});
    });
-  botaoSalvar.textContent='Conferir etapas';
+  $('salvarEditor').textContent='Importar etapas';
  }
  function importarNoEscopo(){
-  const obraId=u.obra.id;
+  const obra=u.obra,obraId=obra.id;
   let arquivo, previa, nome, mapas={};
   const chaveMapas='construarty-mapeamentos-medicao';
   const assinatura=(aba,linha)=>{
@@ -113,10 +103,15 @@
     const excel=campoArquivo.files[0];
     if(!excel||!/\.xlsx$/i.test(excel.name)||excel.size>5000000)throw Error('Selecione um arquivo .xlsx de até 5 MB.');
     nome=excel.name;
-    const bytes=new Uint8Array(await excel.arrayBuffer());
-    let binario='';
-    for(let i=0;i<bytes.length;i+=16384)binario+=String.fromCharCode(...bytes.subarray(i,i+16384));
-    arquivo=btoa(binario);
+    arquivo=await u.arquivoMedicao(excel);
+    const envio={obraId,arquivo};
+    const modelo=await u.api('/obras/planilhas/etapas','POST',{...envio,detectar:true});
+    if(!vigente()||!campoArquivo.isConnected||!$('editor').open)return {continuar:true};
+    if(modelo.modelo){
+     if(modelo.proximaMedicao)u.medirComExcel(arquivo,nome);
+     else conferirEtapasModelo(obra,envio,modelo);
+     return {continuar:true};
+    }
     previa=await u.api('/obras/planilhas/previa','POST',{arquivo});
     for(const aba of previa.abas){
      if(aba.reconhecida)continue;
@@ -163,7 +158,7 @@
    }
    dialogo('Conferir importação',listaAbas+resumo+
     avisosHtml+
-    `<details class="wide" ${pronto?'':'open'}><summary>Conferir ou ajustar campos</summary>
+    `<details class="wide"><summary>Ajustar campos da planilha</summary>
     <label>Linha de cabeçalho<select id="joseLinhaCabecalho">${(aba.amostra||[]).map(r=>`<option value="${r.linha}">Linha ${r.linha} · ${u.esc(r.celulas.slice(0,5).map(c=>c.valor).join(' · ').slice(0,160))}</option>`).join('')}</select></label>
     <div id="joseCamposMapa" class="jose-importacao-mapa"></div>
     <button type="button" id="joseValidarMapa">Validar campos</button></details>`,
@@ -556,14 +551,9 @@
     exportar.onclick=()=>u.baixarModeloJose(u.obra.id).catch(u.erro);
     acoes.prepend(exportar);
    }
-   if(u.admin&&!u.obra.medicoes.length&&!$('joseImportarEtapas')){
-    const etapas=document.createElement('button');
-    etapas.type='button';etapas.id='joseImportarEtapas';etapas.textContent='Importar etapas do Excel';
-    etapas.onclick=importarEtapasModelo;acoes.prepend(etapas);
-   }
    if(u.admin&&!$('joseImportarMedicao')){
     const botao=document.createElement('button');
-    botao.type='button';botao.id='joseImportarMedicao';botao.textContent='Importar planilha de engenharia';
+    botao.type='button';botao.id='joseImportarMedicao';botao.textContent='Importar planilha';
     botao.onclick=importarNoEscopo;acoes.prepend(botao);
    }
    const planilhas=mover('abrirPlanilhasMedicaoJose',acoes);if(planilhas){planilhas.textContent='Planilhas da engenharia';planilhas.classList.add('jose-obra-secondary');}
