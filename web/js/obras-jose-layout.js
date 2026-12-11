@@ -19,15 +19,9 @@
    const b=mover(id,itensMais);if(b)b.textContent=nome;
   }
   for(const id of contexto){const el=$(id);if(el&&!conteudo.contains(el))mover(id,guardar);}
-  const principal=$('obraDaProposta');if(principal){principal.textContent='+ Nova obra';principal.title='Criar uma obra a partir de uma proposta cadastrada';principal.classList.add('jose-obra-primary');if(principal.nextElementSibling!==mais)barra.insertBefore(principal,mais);}
+  const principal=mover('obraDaProposta',itensMais);if(principal)principal.textContent='+ Nova obra';
   mais.hidden=![...itensMais.children].some(b=>!b.hidden);
  }
- // Os filtros continuam com os mesmos eventos e só ocupam espaço quando abertos.
- const filtros=$('filtros'),filtroDetalhes=document.createElement('details'),sumario=document.createElement('summary');
- filtroDetalhes.id='joseObraFiltros';filtroDetalhes.className='jose-obra-filtros';sumario.textContent='Filtrar registros';
- filtros.before(filtroDetalhes);filtroDetalhes.append(sumario,filtros);
- const atualizarFiltro=()=>{const n=['buscaObra','filtroInicio','filtroFim'].filter(id=>$(id).value.trim()).length;sumario.textContent=n?'Filtros ativos ('+n+')':'Filtrar registros';filtroDetalhes.classList.toggle('tem-filtro',n>0);};
- filtros.addEventListener('input',atualizarFiltro);$('limparFiltros').addEventListener('click',atualizarFiltro);
  const nomes={planejamento:'Planejamento',medicoes:'Evolução e medições'};
  document.querySelectorAll('.obras-page .tabs [data-tab]').forEach(b=>{if(nomes[b.dataset.tab])b.textContent=nomes[b.dataset.tab];});
  const percent=new Intl.NumberFormat('pt-BR',{style:'percent',maximumFractionDigits:2});
@@ -518,7 +512,9 @@
   $('joseEscopoNaTabela')?.remove();
   const tabela=$('consultaObras')?.querySelector('table');
   const origem=$('joseEscopoLinhas')?.content.querySelector('table');
-  if(!tabela||!origem||tabela.tHead?.rows[0]?.cells.length!==9)return;
+  if(!tabela||tabela.tHead?.rows[0]?.cells.length!==9)return;
+  tabela.classList.add('jose-tabela-escopo');
+  if(!origem)return;
   const grupo=tabela.createTBody();
   grupo.id='joseEscopoNaTabela';
   const titulo=document.createElement('th');
@@ -598,8 +594,34 @@
   const rotulo=camposEditor.querySelector('input[name="fim"]')?.parentElement.firstChild;
   if(rotulo?.nodeType===Node.TEXT_NODE)rotulo.textContent='Data da medição (fim do período)';
  }).observe(camposEditor,{childList:true});
+ function abrirRegistrosMedicoes(){
+  const tabela=$('consultaObras')?.querySelector('table');
+  if(!tabela?.tHead||!tabela.tBodies[0])throw Error('Aguarde o carregamento das medições.');
+  const copia=tabela.cloneNode(false);
+  copia.classList.remove('jose-tabela-escopo');
+  copia.append(tabela.tHead.cloneNode(true),tabela.tBodies[0].cloneNode(true));
+  const botoes=[...tabela.tBodies[0].querySelectorAll('button')];
+  const paginacao=$('consultaObras').querySelector('.obra-pagination');
+  u.abrir('Medições registradas','<div class="wide obra-table-wrap">'+copia.outerHTML+'</div>'+
+   (paginacao?'<div class="wide">'+paginacao.outerHTML.replaceAll(' id=', ' data-pagina-origem=')+'</div>':''),null);
+  $('camposEditor').querySelectorAll('table button').forEach((botao,i)=>{
+   botao.onclick=()=>{ $('editor').close(); botoes[i]?.click(); };
+  });
+  $('camposEditor').querySelectorAll('[data-pagina-origem]').forEach(botao=>{
+   botao.onclick=()=>{
+    const consulta=$('consultaObras');
+    const monitor=new MutationObserver(()=>{
+     monitor.disconnect();
+     if(botao.isConnected&&$('editor').open)abrirRegistrosMedicoes();
+    });
+    monitor.observe(consulta,{childList:true});
+    $('editor').addEventListener('close',()=>monitor.disconnect(),{once:true});
+    $(botao.dataset.paginaOrigem)?.click();
+   };
+  });
+ }
  function organizarContexto(){
-  filtroDetalhes.hidden=!u.obra;
+  $('filtros').hidden=true;
   if(!u.obra)return;
   const head=conteudo.querySelector('.section-head');if(!head)return;
   let acoes=head.querySelector('.jose-obra-acoes');
@@ -613,36 +635,36 @@
   }
   if(u.tab==='medicoes'){
    $('medir')?.addEventListener('click',prepararNovaMedicaoImportada,true);
-   if(!$('joseModeloExcel')){
-    const modelo=document.createElement('button');
-    modelo.type='button';modelo.id='joseModeloExcel';modelo.className='jose-obra-secondary';
-    modelo.textContent='Baixar modelo Excel';
-    modelo.onclick=()=>u.baixarModeloJose().catch(u.erro);
-    acoes.prepend(modelo);
-   }
+   mover('medir',itensMais);
    if(!$('joseExportarEtapas')){
     const exportar=document.createElement('button');
     exportar.type='button';exportar.id='joseExportarEtapas';exportar.className='jose-obra-secondary';
     exportar.textContent='Baixar Excel da obra';
     exportar.onclick=()=>u.baixarModeloJose(u.obra.id).catch(u.erro);
-    acoes.prepend(exportar);
+    itensMais.append(exportar);
    }
    if(u.admin&&!$('joseImportarMedicao')){
     const botao=document.createElement('button');
     botao.type='button';botao.id='joseImportarMedicao';botao.textContent='Importar planilha';
-    botao.onclick=importarNoEscopo;acoes.prepend(botao);
+    botao.onclick=importarNoEscopo;itensMais.append(botao);
    }
-   const planilhas=mover('abrirPlanilhasMedicaoJose',acoes);if(planilhas){planilhas.textContent='Planilhas da engenharia';planilhas.classList.add('jose-obra-secondary');}
+   if(u.obra.medicoes.length&&!$('joseRegistrosMedicoes')){
+    const registros=document.createElement('button');
+    registros.type='button';registros.id='joseRegistrosMedicoes';registros.textContent='Medições registradas';
+    registros.onclick=()=>{try{abrirRegistrosMedicoes();}catch(erro){u.erro(erro);}};itensMais.append(registros);
+   }
    escopoCivil();
   }
  }
  const base=u.render;
  u.render=()=>{
   // Retirar os botões antes do render evita perder os eventos ao trocar de aba.
-  contexto.forEach(id=>mover(id,guardar));mais.open=false;
-  base();organizarBarra();organizarContexto();atualizarFiltro();
+  contexto.forEach(id=>mover(id,guardar));
+  ['medir','joseExportarEtapas','joseImportarMedicao','joseRegistrosMedicoes'].forEach(id=>$(id)?.remove());
+  mais.open=false;
+  base();organizarBarra();organizarContexto();
  };
- new MutationObserver(()=>{organizarBarra();if($('abrirPlanilhasMedicaoJose')?.parentElement===guardar&&u.tab==='medicoes')organizarContexto();})
+ new MutationObserver(organizarBarra)
   .observe(barra,{childList:true});
  document.addEventListener('click',e=>{document.querySelectorAll('.jose-obra-menu[open]').forEach(d=>{if(!d.contains(e.target))d.open=false;});});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.jose-obra-menu[open]').forEach(d=>{d.open=false;d.querySelector('summary').focus();});});

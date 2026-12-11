@@ -58,3 +58,10 @@ body.jose-obras-organizada .obras-page .jose-obra-secondary{background:#edf2f7;c
 
 .jose-obras-organizada #joseEscopoCivil input[data-avanco-item]{width:84px;min-width:0;text-align:right;background:white}
 .jose-obras-organizada #joseEscopoCivil input[data-avanco-item]:disabled{background:#f1f5f9}
+
+body.jose-obras-organizada #filtros[hidden],
+body.jose-obras-organizada #consultaObras:has(.jose-tabela-escopo) .obra-pagination,
+body.jose-obras-organizada .jose-tabela-escopo > thead,
+body.jose-obras-organizada .jose-tabela-escopo > tbody:not(#joseEscopoNaTabela){display:none}
+body.jose-obras-organizada #joseObraMais > summary{background:#173553;border-color:#173553;color:#fff;font-size:14px;font-weight:750;padding-inline:20px}
+body.jose-obras-organizada #joseObraMais > summary:after{color:#fff}

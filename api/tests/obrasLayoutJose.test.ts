@@ -52,25 +52,27 @@ test('José organiza ações por área e conserva os eventos após trocar abas',
  await wait(()=>d.body.classList.contains('jose-obras-organizada')&&!!d.getElementById('joseObraEquipeAcoes')&&!!d.getElementById('consultaObras')?.textContent?.includes('Nenhum'));
  assert.equal(d.getElementById('obraDaProposta')!.textContent,'+ Nova obra');
  (d.getElementById('novoColaboradorDireto') as HTMLElement).click();assert.equal(d.getElementById('tituloEditor')!.textContent,'Novo colaborador');assert.ok(d.querySelector('[name="nome"]'));assert.ok(d.querySelector('[name="diaria"]'));(d.getElementById('cancelarEditor') as HTMLElement).click();
- assert.equal(d.querySelectorAll('.toolbar>button').length,1);
+ assert.equal(d.querySelectorAll('.toolbar>button').length,0);
  assert.ok(d.getElementById('joseObraMais')!.contains(d.getElementById('editarObra')));
  assert.ok(d.getElementById('joseObraMais')!.contains(d.getElementById('importarPlanilha')));
  assert.ok(d.getElementById('joseObraEquipeAcoes')!.contains(d.getElementById('equipe')));
- assert.equal((d.getElementById('joseObraFiltros') as HTMLDetailsElement).open,false);
+ assert.equal(d.getElementById('filtros')!.hidden,true);
  (d.getElementById('equipe') as HTMLElement).click();assert.match(d.getElementById('tituloEditor')!.textContent!,/Equipe/);(d.getElementById('cancelarEditor') as HTMLElement).click();
  for(const tab of ['custos','medicoes','planejamento','cronograma','medicoes','cronograma']){
   (d.querySelector('[data-tab="'+tab+'"]') as HTMLElement).click();
   await wait(()=>!!d.getElementById('consultaObras')?.textContent?.includes('Nenhum'));
   assert.equal(d.querySelectorAll('#equipe').length,1);assert.equal(d.querySelectorAll('#fechar').length,1);
   const engineer=d.getElementById('abrirPlanilhasMedicaoJose')!;
-  assert.equal(d.getElementById('conteudo')!.contains(engineer),tab==='medicoes');
+  assert.equal(d.getElementById('conteudo')!.contains(engineer),false);
+  if(tab==='medicoes'){
+   for(const id of ['medir','joseExportarEtapas','joseImportarMedicao'])assert.ok(d.getElementById('joseObraMais')!.contains(d.getElementById(id)));
+   assert.equal(d.getElementById('joseModeloExcel'),null);
+   assert.ok(d.querySelector('#consultaObras table.jose-tabela-escopo'));
+  }
  }
  (d.getElementById('fechar') as HTMLElement).click();assert.match(d.getElementById('tituloEditor')!.textContent!,/Holambra/);(d.getElementById('cancelarEditor') as HTMLElement).click();
  (d.getElementById('importarPlanilha') as HTMLElement).click();assert.ok(d.getElementById('arquivoImportacao'));(d.getElementById('cancelarEditor') as HTMLElement).click();
- const filtro=d.getElementById('buscaObra') as HTMLInputElement;filtro.value='pintura';filtro.dispatchEvent(new w.Event('input',{bubbles:true}));assert.match(d.querySelector('#joseObraFiltros>summary')!.textContent!,/1/);
- (d.getElementById('limparFiltros') as HTMLElement).click();assert.equal(d.querySelector('#joseObraFiltros>summary')!.textContent,'Filtrar registros');
- // Esperar o debounce de consulta antes de liberar o DOM.
- await new Promise(r=>setTimeout(r,300));
+
  }finally{dom.window.close();}
 });
 test('SBA conserva barra e filtros originais, sem receber a organização do José',async()=>{
@@ -101,7 +103,9 @@ test('José consulta a composição e registra recebimento na cobrança da medi�
   assert.deepEqual(linhas.map(r=>r.slice(3,5)),[['22%','37%'],['15%','15%']]);
   assert.match(linhas[0][1]!,/Execução da fundação\s+Conferida em campo/);
   assert.match(linhas[0][1]!,/15\.000,00/);
-  (d.querySelector('[data-jose-receber="1"]') as HTMLElement).click();
+  (d.getElementById('joseRegistrosMedicoes') as HTMLElement).click();
+  assert.equal(d.querySelector('#editor table')?.classList.contains('jose-tabela-escopo'),false);
+  (d.querySelector('#editor [data-jose-receber="1"]') as HTMLElement).click();
   await wait(()=>d.getElementById('editor')!.hasAttribute('open'));
   const preencher=(nome:string,valor:string)=>{(d.querySelector('#editor [name="'+nome+'"]') as HTMLInputElement).value=valor;};
   preencher('valorPago','500');preencher('dataPagamento','2026-10-10');preencher('contaFinanceiraId','3');
