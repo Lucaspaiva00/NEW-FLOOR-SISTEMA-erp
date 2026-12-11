@@ -71,11 +71,14 @@
  }
 
  function conferirEtapasModelo(obra,envio,previa){
+  const bloqueada=previa.medicoesVinculadas>0;
   u.abrir('Conferir importação · '+obra.nome,
-   '<p class="wide"><strong>'+previa.etapas.length+' etapas · '+u.brl(previa.total)+'</strong>. Ao confirmar, elas substituem as etapas atuais da obra.</p>'+
+   '<p class="wide"><strong>'+previa.etapas.length+' etapas · '+u.brl(previa.total)+'</strong></p>'+
+   (bloqueada?'<p class="wide" role="status">Planilha reconhecida. As etapas atuais já estão vinculadas a medições. Para testar este escopo, selecione uma obra sem medições e com o mesmo valor de contrato.</p>':
+    '<p class="wide">Ao confirmar, as etapas da planilha substituem as etapas atuais da obra.</p>')+
    '<div class="wide obra-table-wrap">'+u.tabela(['Item','Etapa / descrição','Valor contratado'],previa.etapas.map(linha=>
     '<tr><td>'+u.esc(linha.codigo)+'</td><td>'+u.esc([...new Set([linha.etapa,linha.descricao].filter(Boolean))].join(' · '))+'</td><td>'+u.brl(linha.valor)+'</td></tr>'))+'</div>',
-   ()=>{
+   bloqueada?null:()=>{
     if(u.obra?.id!==obra.id)throw Error('Selecione novamente a obra para importar.');
     return u.api('/obras/planilhas/etapas','POST',{...envio,revisao:previa.revisao,confirmar:true});
    });

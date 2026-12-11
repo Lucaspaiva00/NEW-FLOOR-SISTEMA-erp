@@ -118,9 +118,14 @@ export const importarEtapasModelo = handle(async (req, res) => {
     await bloqueio(db, 5);
     const obra = await carregarObra(db, 5, obraId);
     if (obra.status === "CANCELADA" || obra.status === "CONCLUIDA") throw Error("Selecione uma obra ativa.");
-    if (await db.medicaoObra.count({ where: { empresaId: 5, obraId } })) {
-      if (detectar && linhas.some(linha => linha.atual !== undefined)) return { modelo: true, proximaMedicao: true };
-      throw Error("Esta obra já tem medições e a planilha contém apenas etapas. Para lançar um avanço, use o Excel da obra e preencha a Porcentagem acumulada.");
+    const etapas = linhas.map(linha => ({
+      codigo: linha.codigo, etapa: linha.etapa, descricao: linha.descricao, unidade: linha.unidade, valor: linha.valor,
+    }));
+    const medicoesVinculadas = await db.medicaoObra.count({ where: { empresaId: 5, obraId } });
+    if (medicoesVinculadas) {
+      if (!detectar) throw Error("As etapas desta obra já estão vinculadas a medições.");
+      if (linhas.some(linha => linha.atual !== undefined)) return { modelo: true, proximaMedicao: true };
+      return { modelo: true, total, etapas, medicoesVinculadas };
     }
     if (dinheiro(Number(obra.valorContrato)) !== total) {
       const brl = (valor: number) => valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -130,9 +135,7 @@ export const importarEtapasModelo = handle(async (req, res) => {
       obraId, etapas: obra.etapas.map((etapa: { id: number }) => etapa.id).sort((a: number, b: number) => a - b),
       arquivo: req.body.arquivo,
     })).digest("hex");
-    const previa = { modelo: true, total, revisao, etapas: linhas.map(linha => ({
-      codigo: linha.codigo, etapa: linha.etapa, descricao: linha.descricao, unidade: linha.unidade, valor: linha.valor,
-    })) };
+    const previa = { modelo: true, total, revisao, etapas };
     if (req.body?.confirmar !== true) return previa;
     if (req.body?.revisao !== revisao) throw Error("As etapas ou a planilha mudaram. Confira a prévia novamente.");
     const metadados: Record<number, { etapa: string; descricao: string; unidade?: string }> = {};
