@@ -108,6 +108,30 @@ export const modelo = handle(async (req, res) => {
   res.send(await gerarModeloJose(modelo.linhas, modelo.periodos));
 });
 
+export const excluirEtapa = handle(async (req, res) => {
+  const obraId = id(req.params.obraId), etapaId = id(req.params.etapaId), empresaId = 5;
+  const resultado = await prisma.$transaction(async db => {
+    await bloqueio(db, empresaId);
+    const obra = await carregarObra(db, empresaId, obraId);
+    if (obra.status === "CANCELADA" || obra.status === "CONCLUIDA") throw Error("Selecione uma obra ativa.");
+    const etapa = await db.etapaObra.findFirst({ where: { id: etapaId, obraId } });
+    if (!etapa) throw Error("Etapa não encontrada nesta obra.");
+    if (await db.itemMedicaoObra.count({ where: { etapaId, OR: [
+      { anterior: { not: 0 } }, { atual: { not: 0 } }, { valor: { not: 0 } },
+    ] } })) throw Error("Esta etapa já tem avanço lançado e integra o histórico de medições.");
+    const antes = dinheiro(Number(obra.valorContrato));
+    const valorContrato = dinheiro(antes - Number(etapa.valor));
+    if (valorContrato <= 0) throw Error("A obra precisa manter um valor contratado positivo.");
+    if (Number(req.body?.valorContrato) !== antes) throw Error("O contrato mudou. Confira novamente antes de excluir.");
+    await db.itemMedicaoObra.deleteMany({ where: { etapaId, anterior: 0, atual: 0, valor: 0 } });
+    await db.etapaObra.delete({ where: { id: etapaId } });
+    await db.obra.update({ where: { id: obraId }, data: { valorContrato } });
+    await historico(db, empresaId, obraId, req.usuario?.id, "EXCLUIR_ETAPA", { etapa, valorContrato: antes }, { valorContrato });
+    return { valorContrato };
+  }, { isolationLevel: "Serializable" });
+  res.json(resultado);
+});
+
 export const removerMedicoesDeTeste = handle(async (req, res) => {
   const obraId = id(req.params.obraId);
   const solicitadas = req.body?.medicaoIds;

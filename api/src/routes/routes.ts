@@ -75,6 +75,7 @@ routes.post('/obras/planilhas/previa', requireRole(['ADMIN','SUPER_ADMIN']), pla
 routes.post('/obras/planilhas/importar', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.importar);
 routes.get('/obras/planilhas', planilhasJose.somenteJose, planilhasJose.listar);
 routes.get('/obras/planilhas/modelo', planilhasJose.somenteJose, planilhasJose.modelo);
+routes.delete('/obras/:obraId/etapas/:etapaId', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.excluirEtapa);
 routes.delete('/obras/:obraId/medicoes-de-teste', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.removerMedicoesDeTeste);
 routes.post('/obras/planilhas/etapas', requireRole(['ADMIN','SUPER_ADMIN']), planilhasJose.somenteJose, planilhasJose.importarEtapasModelo);
 routes.get('/obras/planilhas/:id', planilhasJose.somenteJose, planilhasJose.detalhe);

@@ -395,7 +395,8 @@
   const emCentavos=importada?valor=>Number(valor)*100:centavos;
   const medicoes=obra.medicoes.filter(m=>m.status!=='CANCELADA')
    .sort(importada?(a,b)=>a.id-b.id:(a,b)=>String(a.fim).localeCompare(String(b.fim))||a.id-b.id);
-  const selecionada=medicoes.filter(m=>!m.prevista&&(importada||m.status==='APROVADA')).at(-1);
+  const rascunho=!importada&&!editando?medicoes.find(m=>m.status==='RASCUNHO'):null;
+  const selecionada=rascunho||medicoes.filter(m=>!m.prevista&&(importada||m.status==='APROVADA')).at(-1);
   const acumulados=new Map();
   for(const medicao of selecionada?medicoes:[]){
    if(medicao===selecionada||medicao.status==='APROVADA'){
@@ -459,6 +460,60 @@
   });
  }
 
+ function editarAvancoEtapa(obra,etapa){
+  const rascunho=obra.medicoes.find(m=>m.status==='RASCUNHO');
+  const aprovadas=obra.medicoes.filter(m=>m.status==='APROVADA');
+  const oficiais=new Map();
+  for(const m of [...aprovadas].sort((a,b)=>String(a.fim).localeCompare(String(b.fim))||a.id-b.id)){
+   for(const item of m.itens)oficiais.set(item.etapaId,Number(item.atual));
+  }
+  const previstos=new Map(rascunho?.itens.map(i=>[i.etapaId,Number(i.atual)]));
+  const anterior=oficiais.get(etapa.id)||0;
+  const atual=previstos.get(etapa.id)??anterior;
+  const valor=Number(etapa.valor),contrato=Number(obra.valorContrato);
+  const medido=aprovadas.reduce((s,m)=>s+Number(m.itens.find(i=>i.etapaId===etapa.id)?.valor||0),0);
+  const [codigo,...nome]=etapa.nome.split(' · ');
+  const descricao=nome.join(' · ')||etapa.nome;
+  const detalhes='<div class="wide obra-table-wrap">'+u.tabela(['Item','Etapa / descrição','Valor da etapa','% do contrato'],[
+   '<tr><td>'+u.esc(nome.length?codigo:etapa.id)+'</td><td>'+u.esc(descricao)+'</td><td>'+u.brl(valor)+'</td><td>'+percentual(contrato?valor/contrato*100:0)+'</td></tr>'
+  ])+'</div>';
+  const hoje=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const datas=rascunho?'':u.campo('data','Data da medição','date',hoje,'required')+u.campo('vencimento','Vencimento da cobrança','date','','required');
+  u.abrir('Editar avanço da etapa',detalhes+
+   u.campo('percentualEtapa','% acumulado da etapa','number',atual,`required min="${anterior}" max="100" step="0.01"`)+
+   '<p class="wide" id="josePreviaEtapa" aria-live="polite"></p>'+datas+
+   '<label class="wide">Descrição da medição<textarea name="observacoes" rows="2" required maxlength="10000">'+u.esc(rascunho?.observacoes||descricao)+'</textarea></label>',
+   async dados=>{
+    if(u.obra?.id!==obra.id)throw Error('Selecione novamente a obra para editar.');
+    const itens=obra.etapas.map(e=>({etapaId:e.id,atual:e.id===etapa.id?Number(dados.percentualEtapa):previstos.get(e.id)??oficiais.get(e.id)??0}));
+    if(rascunho){
+     const salvo=await u.api('/obras/medicoes/'+rascunho.id);
+     if(JSON.stringify(salvo.itens.map(i=>[i.etapaId,Number(i.atual)]).sort())!==JSON.stringify([...previstos].sort()))throw Error('A medição mudou. Atualize a página antes de editar.');
+     return u.api('/obras/medicoes/'+rascunho.id,'PUT',{inicio:salvo.inicio.slice(0,10),fim:salvo.fim.slice(0,10),vencimento:salvo.vencimento.slice(0,10),fotos:salvo.fotos,observacoes:dados.observacoes,itens});
+    }
+    return u.api('/obras/medicoes','POST',{obraId:obra.id,inicio:dados.data,fim:dados.data,vencimento:dados.vencimento,observacoes:dados.observacoes,itens});
+   });
+  const campo=$('camposEditor').querySelector('[name="percentualEtapa"]');
+  const atualizar=()=>{
+   const pct=Number(campo.value),acumulado=medido+Math.round(valor*(pct-anterior))/100;
+   $('josePreviaEtapa').textContent='Valor acumulado '+u.brl(acumulado)+' · Saldo a medir '+u.brl(valor-acumulado)+' · Avanço acumulado no contrato '+percentual(contrato?acumulado/contrato*100:0);
+  };
+  campo.addEventListener('input',atualizar);
+  atualizar();
+  $('salvarEditor').textContent='Salvar avanço em rascunho';
+ }
+
+ function excluirEtapa(obra,etapa){
+  const novoContrato=Number(obra.valorContrato)-Number(etapa.valor);
+  u.abrir('Excluir etapa',
+   '<p class="wide">Excluir <strong>'+u.esc(etapa.nome)+'</strong>? O valor contratado da obra passará de '+u.brl(obra.valorContrato)+' para <strong>'+u.brl(novoContrato)+'</strong>.</p>',
+   ()=>{
+    if(u.obra?.id!==obra.id)throw Error('Selecione novamente a obra para excluir.');
+    return u.api(`/obras/${obra.id}/etapas/${etapa.id}`,'DELETE',{valorContrato:Number(obra.valorContrato)});
+   });
+  $('salvarEditor').textContent='Excluir etapa';
+ }
+
  u.anexarEscopoJose=()=>{
   $('joseEscopoNaTabela')?.remove();
   const tabela=$('consultaObras')?.querySelector('table');
@@ -469,13 +524,31 @@
   const titulo=document.createElement('th');
   titulo.scope='rowgroup';
   titulo.colSpan=9;
-  titulo.textContent='Escopo de mão de obra civil';
+  titulo.textContent=u.obra.medicoes.some(m=>m.status==='RASCUNHO')?'Escopo de mão de obra civil · inclui avanço em rascunho':'Escopo de mão de obra civil';
   grupo.insertRow().append(titulo);
+  const obra=u.obra;
   for(const linha of [...origem.rows]){
    const copia=linha.cloneNode(true);
    // A grade de medições tem duas colunas a mais que o resumo contratual.
    for(const celula of [...copia.cells].slice(-2))celula.colSpan=2;
    if(linha.parentNode===origem.tFoot)copia.style.fontWeight='bold';
+   if(u.admin){
+    if(linha.parentNode===origem.tHead){
+     copia.cells[copia.cells.length-1].colSpan=1;
+     const acoes=document.createElement('th');acoes.scope='col';acoes.textContent='Ações';copia.append(acoes);
+    }
+    const etapa=linha.parentNode?.tagName==='TBODY'?obra.etapas[linha.sectionRowIndex]:null;
+    if(etapa){
+     copia.cells[copia.cells.length-1].colSpan=1;
+     const acoes=copia.insertCell();
+     for(const [rotulo,acao] of [['Editar',editarAvancoEtapa],['Excluir',excluirEtapa]]){
+      const botao=document.createElement('button');
+      botao.type='button';botao.textContent=rotulo;botao.setAttribute('aria-label',rotulo+' '+etapa.nome);
+      botao.onclick=()=>acao(obra,etapa);
+      acoes.append(botao,document.createTextNode(' '));
+     }
+    }
+   }
    grupo.append(copia);
   }
  };

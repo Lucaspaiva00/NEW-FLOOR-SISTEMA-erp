@@ -191,6 +191,26 @@ test('Importar planilha reconhece o modelo ConstruArty e confirma sem mapear col
  }finally{dom.window.close();}
 });
 
+test('Editar etapa calcula 100% da etapa como 6,68% do contrato e grava em rascunho',async()=>{
+ const {dom,w,d,writes,obra}=ambiente();
+ try{
+  obra.valorContrato=374166;
+  obra.etapas=[{id:12,nome:'1 · Demolição de paredes',valor:25000},{id:13,nome:'2 · Demais serviços',valor:349166}];
+  await wait(()=>!!d.getElementById('joseObraEquipeAcoes'));
+  (d.querySelector('[data-tab="medicoes"]') as HTMLElement).click();
+  const seletor='#joseEscopoNaTabela button[aria-label^="Editar 1"]';
+  await wait(()=>!!d.querySelector(seletor));
+  (d.querySelector(seletor) as HTMLElement).click();
+  const campo=(nome:string)=>d.querySelector(`#editor [name="${nome}"]`) as HTMLInputElement;
+  campo('percentualEtapa').value='100';campo('percentualEtapa').dispatchEvent(new w.Event('input'));
+  assert.match(d.getElementById('josePreviaEtapa')!.textContent!,/25\.000,00.*6,68%/);
+  campo('data').value='2026-12-11';campo('vencimento').value='2026-12-18';
+  d.getElementById('formEditor')!.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true}));
+  await wait(()=>writes.length===1&&!d.getElementById('editor')?.hasAttribute('open'));
+  assert.deepEqual(writes[0].itens,[{etapaId:12,atual:100},{etapaId:13,atual:0}]);
+ }finally{dom.window.close();}
+});
+
 test('avanço por item é editável na tabela, recalcula a cobrança e salva o acumulado',async()=>{
  const {dom,w,d,writes,obra}=ambiente();
  try{
