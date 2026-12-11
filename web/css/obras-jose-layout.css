@@ -63,5 +63,5 @@ body.jose-obras-organizada #filtros[hidden],
 body.jose-obras-organizada #consultaObras:has(.jose-tabela-escopo) .obra-pagination,
 body.jose-obras-organizada .jose-tabela-escopo > thead,
 body.jose-obras-organizada .jose-tabela-escopo > tbody:not(#joseEscopoNaTabela){display:none}
-body.jose-obras-organizada #joseObraMais > summary{background:#173553;border-color:#173553;color:#fff;font-size:14px;font-weight:750;padding-inline:20px}
-body.jose-obras-organizada #joseObraMais > summary:after{color:#fff}
+body.jose-obras-organizada #joseMedicoesMais > summary,body.jose-obras-organizada #joseNovaObraMenu > summary{background:#173553;border-color:#173553;color:#fff;font-size:14px;font-weight:750;padding-inline:20px}
+body.jose-obras-organizada #joseMedicoesMais > summary:after,body.jose-obras-organizada #joseNovaObraMenu > summary:after{color:#fff}

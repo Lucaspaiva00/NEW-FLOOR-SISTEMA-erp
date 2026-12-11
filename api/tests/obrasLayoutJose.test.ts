@@ -50,11 +50,12 @@ function ambiente(empresaId=5,semEquipe=false){
 test('José organiza ações por área e conserva os eventos após trocar abas',async()=>{
  const {dom,w,d}=ambiente();try{
  await wait(()=>d.body.classList.contains('jose-obras-organizada')&&!!d.getElementById('joseObraEquipeAcoes')&&!!d.getElementById('consultaObras')?.textContent?.includes('Nenhum'));
- assert.equal(d.getElementById('obraDaProposta')!.textContent,'+ Nova obra');
+ assert.ok(d.getElementById('joseNovaObraMenu')!.contains(d.getElementById('obraDaProposta')));
+ assert.ok(d.getElementById('joseNovaObraMenu')!.contains(d.getElementById('novaObra')));
  (d.getElementById('novoColaboradorDireto') as HTMLElement).click();assert.equal(d.getElementById('tituloEditor')!.textContent,'Novo colaborador');assert.ok(d.querySelector('[name="nome"]'));assert.ok(d.querySelector('[name="diaria"]'));(d.getElementById('cancelarEditor') as HTMLElement).click();
  assert.equal(d.querySelectorAll('.toolbar>button').length,0);
  assert.ok(d.getElementById('joseObraMais')!.contains(d.getElementById('editarObra')));
- assert.ok(d.getElementById('joseObraMais')!.contains(d.getElementById('importarPlanilha')));
+ assert.ok(d.getElementById('joseObraGuardar')!.contains(d.getElementById('importarPlanilha')));
  assert.ok(d.getElementById('joseObraEquipeAcoes')!.contains(d.getElementById('equipe')));
  assert.equal(d.getElementById('filtros')!.hidden,true);
  (d.getElementById('equipe') as HTMLElement).click();assert.match(d.getElementById('tituloEditor')!.textContent!,/Equipe/);(d.getElementById('cancelarEditor') as HTMLElement).click();
@@ -65,13 +66,14 @@ test('José organiza ações por área e conserva os eventos após trocar abas',
   const engineer=d.getElementById('abrirPlanilhasMedicaoJose')!;
   assert.equal(d.getElementById('conteudo')!.contains(engineer),false);
   if(tab==='medicoes'){
-   for(const id of ['medir','joseExportarEtapas','joseImportarMedicao'])assert.ok(d.getElementById('joseObraMais')!.contains(d.getElementById(id)));
+   assert.ok(d.getElementById('joseMedicoesMais')!.contains(d.getElementById('joseExportarEtapas')));
+   assert.ok(d.querySelector('.section-head')!.contains(d.getElementById('joseImportarMedicao')));
+   assert.ok(d.getElementById('joseObraGuardar')!.contains(d.getElementById('medir')));
    assert.equal(d.getElementById('joseModeloExcel'),null);
    assert.ok(d.querySelector('#consultaObras table.jose-tabela-escopo'));
   }
  }
  (d.getElementById('fechar') as HTMLElement).click();assert.match(d.getElementById('tituloEditor')!.textContent!,/Holambra/);(d.getElementById('cancelarEditor') as HTMLElement).click();
- (d.getElementById('importarPlanilha') as HTMLElement).click();assert.ok(d.getElementById('arquivoImportacao'));(d.getElementById('cancelarEditor') as HTMLElement).click();
 
  }finally{dom.window.close();}
 });

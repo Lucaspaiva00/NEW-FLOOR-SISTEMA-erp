@@ -9,17 +9,21 @@
  const criarMenu=(id,titulo)=>{const d=document.createElement('details');d.id=id;d.className='jose-obra-menu';
  const s=document.createElement('summary');s.textContent=titulo;const box=document.createElement('div');box.className='jose-obra-menu-items';d.append(s,box);
  box.addEventListener('click',e=>{if(e.target.closest('button,a'))d.open=false;});return d;};
- const mais=criarMenu('joseObraMais','Mais ações'),itensMais=mais.lastElementChild;
- const guardar=document.createElement('div');guardar.id='joseObraGuardar';guardar.hidden=true;barra.append(mais,guardar);
+ const mais=criarMenu('joseObraMais','Ações da obra'),itensMais=mais.lastElementChild;
+ const novaObra=criarMenu('joseNovaObraMenu','+ Nova obra'),opcoesNovaObra=novaObra.lastElementChild;
+ novaObra.hidden=!u.admin;
+ const guardar=document.createElement('div');guardar.id='joseObraGuardar';guardar.hidden=true;barra.append(novaObra,mais,guardar);
  const contexto=['equipe','fechar','abrirPlanilhasMedicaoJose'];
  const referencias=new Map();
  function mover(id,destino){const el=$(id)||referencias.get(id);if(!el)return null;referencias.set(id,el);if(el.parentElement!==destino)destino.append(el);return el;}
  function organizarBarra(){
-  for(const [id,nome] of [['editarObra','Editar dados da obra'],['relatorioObra','Baixar relatório consolidado'],['importarPlanilha','Importar dados do Excel'],['novaObra','Cadastrar obra sem proposta']]){
-   const b=mover(id,itensMais);if(b)b.textContent=nome;
+  for(const [id,nome] of [['editarObra','Editar dados da obra'],['relatorioObra','Baixar relatório consolidado']]){
+   const b=mover(id,itensMais);if(b&&b.textContent!==nome)b.textContent=nome;
   }
   for(const id of contexto){const el=$(id);if(el&&!conteudo.contains(el))mover(id,guardar);}
-  const principal=mover('obraDaProposta',itensMais);if(principal)principal.textContent='+ Nova obra';
+  const manual=mover('novaObra',opcoesNovaObra);if(manual&&manual.textContent!=='Cadastrar obra sem proposta')manual.textContent='Cadastrar obra sem proposta';
+  const proposta=mover('obraDaProposta',opcoesNovaObra);if(proposta&&proposta.textContent!=='Criar obra a partir de proposta')proposta.textContent='Criar obra a partir de proposta';
+  mover('importarPlanilha',guardar);
   mais.hidden=![...itensMais.children].some(b=>!b.hidden);
  }
  const nomes={planejamento:'Planejamento',medicoes:'Evolução e medições'};
@@ -635,24 +639,27 @@
   }
   if(u.tab==='medicoes'){
    $('medir')?.addEventListener('click',prepararNovaMedicaoImportada,true);
-   mover('medir',itensMais);
+   mover('medir',guardar);
+   const menuMedicoes=criarMenu('joseMedicoesMais','Mais ações');
+   const opcoes=menuMedicoes.lastElementChild;
    if(!$('joseExportarEtapas')){
     const exportar=document.createElement('button');
     exportar.type='button';exportar.id='joseExportarEtapas';exportar.className='jose-obra-secondary';
     exportar.textContent='Baixar Excel da obra';
     exportar.onclick=()=>u.baixarModeloJose(u.obra.id).catch(u.erro);
-    itensMais.append(exportar);
+    opcoes.append(exportar);
    }
    if(u.admin&&!$('joseImportarMedicao')){
     const botao=document.createElement('button');
     botao.type='button';botao.id='joseImportarMedicao';botao.textContent='Importar planilha';
-    botao.onclick=importarNoEscopo;itensMais.append(botao);
+    botao.onclick=importarNoEscopo;acoes.append(botao);
    }
    if(u.obra.medicoes.length&&!$('joseRegistrosMedicoes')){
     const registros=document.createElement('button');
     registros.type='button';registros.id='joseRegistrosMedicoes';registros.textContent='Medições registradas';
-    registros.onclick=()=>{try{abrirRegistrosMedicoes();}catch(erro){u.erro(erro);}};itensMais.append(registros);
+    registros.onclick=()=>{try{abrirRegistrosMedicoes();}catch(erro){u.erro(erro);}};opcoes.append(registros);
    }
+   if(opcoes.children.length)acoes.append(menuMedicoes);
    escopoCivil();
   }
  }
@@ -665,7 +672,7 @@
   base();organizarBarra();organizarContexto();
  };
  new MutationObserver(organizarBarra)
-  .observe(barra,{childList:true});
+  .observe(barra,{childList:true,subtree:true});
  document.addEventListener('click',e=>{document.querySelectorAll('.jose-obra-menu[open]').forEach(d=>{if(!d.contains(e.target))d.open=false;});});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.jose-obra-menu[open]').forEach(d=>{d.open=false;d.querySelector('summary').focus();});});
  organizarBarra();u.render();

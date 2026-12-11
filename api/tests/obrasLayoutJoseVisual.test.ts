@@ -39,17 +39,23 @@ test('gestão de obras do José tem barra compacta, ações contextuais e modais
   assert.equal(await page.$eval('#consultaObras thead',e=>getComputedStyle(e).display),'none');
   assert.equal(await page.$eval('#joseEscopoNaTabela',e=>getComputedStyle(e).display),'table-row-group');
   assert.equal(await page.$eval('body',e=>e.scrollWidth<=innerWidth),true);
-  await page.locator('#joseObraMais>summary').click();
   await page.waitForSelector('#joseImportarMedicao',{visible:true});
+  await page.locator('#joseMedicoesMais>summary').click();
   await page.waitForSelector('#joseExportarEtapas',{visible:true});
-  await page.waitForSelector('#medir',{visible:true});
+  await page.waitForSelector('#medir',{hidden:true});
   assert.equal(await page.$('#joseModeloExcel'),null);
   assert.equal(await page.$eval('#abrirPlanilhasMedicaoJose',e=>e.getClientRects().length),0);
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(()=>!document.querySelector("#joseObraMais[open]"));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!document.querySelector('#joseMedicoesMais[open]'));
   await page.locator('[data-tab="custos"]').click();
   await page.waitForSelector('#joseImportarMedicao',{hidden:true});
-  await page.locator('#joseObraMais>summary').click();await page.waitForSelector('#importarPlanilha',{visible:true,timeout:5000}).catch(async e=>{throw Error(String(e)+' · '+JSON.stringify(await page.evaluate(()=>({menu:document.getElementById('joseObraMais')?.outerHTML,errors:document.getElementById('mensagem')?.textContent}))));});await page.locator('#importarPlanilha').click();await page.waitForSelector('#arquivoImportacao');await centro();await page.locator('#cancelarEditor').click();
+  await page.locator('#joseObraMais>summary').click();
+  await page.waitForSelector('#editarObra',{visible:true});
+  await page.waitForSelector('#importarPlanilha',{hidden:true});
+  await page.keyboard.press('Escape');
+  await page.locator('#joseNovaObraMenu>summary').click();
+  await page.waitForSelector('#obraDaProposta',{visible:true});
+  await page.waitForSelector('#novaObra',{visible:true});
  }
  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
  }finally{await browser.close();}
