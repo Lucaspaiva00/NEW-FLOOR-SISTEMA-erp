@@ -73,7 +73,7 @@ test('José organiza ações por área e conserva os eventos após trocar abas',
    assert.ok(d.querySelector('#consultaObras table.jose-tabela-escopo'));
   }
  }
- (d.getElementById('fechar') as HTMLElement).click();assert.match(d.getElementById('tituloEditor')!.textContent!,/Holambra/);(d.getElementById('cancelarEditor') as HTMLElement).click();
+ (d.getElementById('fechar') as HTMLElement).click();assert.equal(d.getElementById('tituloEditor')!.textContent,'Fechamento de diárias');assert.ok(d.querySelector('#editor [name="obraId"] option[value=""]'));(d.getElementById('cancelarEditor') as HTMLElement).click();
 
  }finally{dom.window.close();}
 });

@@ -1,10 +1,13 @@
 import {Request,Response} from 'express';
 import prisma from '../prisma';
 import {id,data,texto} from '../services/obras.service';
-import {editarObra,salvarPlanejamento,editarMedicao,cancelarMedicao,cancelarDespesa,bloqueio,historico,carregarObra,filtrosConsulta} from '../services/obrasOperacao.service';
+import {editarObra,salvarPlanejamento,editarMedicao,cancelarMedicao,cancelarDespesa,conferirDiariasJose,bloqueio,historico,carregarObra,filtrosConsulta} from '../services/obrasOperacao.service';
 import {consolidarObra,relatorioHtml,emitirPdf} from '../services/obrasRelatorio.service';
 const executar=(f:(req:Request,res:Response)=>Promise<void>)=>async(req:Request,res:Response)=>{try{await f(req,res);}catch(e:any){res.status(400).json({error:e.message||'Falha na operação.'});}};
 const transacao=(fn:(db:any)=>Promise<any>)=>prisma.$transaction(fn,{isolationLevel:'Serializable',timeout:60000});
+export const previaDiariasJose=executar(async(req,res)=>{
+ res.json(await conferirDiariasJose(prisma,req.empresaId!,req.query));
+});
 export const editar=executar(async(req,res)=>{res.json(await transacao(db=>editarObra(db,req.empresaId!,id(req.params.id),req.body,req.usuario?.id)));});
 export const planejar=executar(async(req,res)=>{res.json(await transacao(db=>salvarPlanejamento(db,req.empresaId!,req.body,req.usuario?.id)));});
 export const removerPlanejamento=executar(async(req,res)=>{res.json(await transacao(async db=>{await bloqueio(db,req.empresaId!);const p=await db.planejamentoObra.findFirst({where:{id:id(req.params.id),empresaId:req.empresaId!}});if(!p)throw Error('Planejamento não encontrado.');await db.planejamentoObra.delete({where:{id:p.id}});await historico(db,req.empresaId!,p.obraId,req.usuario?.id,'REMOVER_PLANEJAMENTO',p,null);return {ok:true};}));});

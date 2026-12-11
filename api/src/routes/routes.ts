@@ -62,6 +62,7 @@ routes.get('/obras/colaboradores', obra.colaboradores);
 routes.post('/obras/colaboradores', requireRole(['ADMIN','SUPER_ADMIN']), obra.salvarColaborador);
 routes.put('/obras/colaboradores/:id', requireRole(['ADMIN','SUPER_ADMIN']), obra.salvarColaborador);
 routes.post('/obras/apontamentos', requireRole(['ADMIN','SUPER_ADMIN']), obra.apontar);
+routes.get('/obras/fechamentos/previa', requireRole(['ADMIN','SUPER_ADMIN','FINANCEIRO']), planilhasJose.somenteJose, obraOperacao.previaDiariasJose);
 routes.post('/obras/fechamentos', requireRole(['ADMIN','SUPER_ADMIN','FINANCEIRO']), obra.fechar);
 routes.post('/obras/despesas', requireRole(['ADMIN','SUPER_ADMIN','FINANCEIRO']), obra.despesa);
 routes.post('/obras/medicoes', requireRole(['ADMIN','SUPER_ADMIN']), obra.medir);

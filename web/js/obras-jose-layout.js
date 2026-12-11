@@ -633,7 +633,7 @@
   if(u.tab==='cronograma'){
    const menu=criarMenu('joseObraEquipeAcoes','Equipe e pagamentos');
    const equipe=mover('equipe',menu.lastElementChild);if(equipe)equipe.textContent=u.admin?'Gerenciar equipe':'Consultar equipe';
-   const fechar=mover('fechar',menu.lastElementChild);if(fechar)fechar.textContent='Enviar diárias ao financeiro';
+   const fechar=mover('fechar',menu.lastElementChild);if(fechar)fechar.textContent='Fechamento de diárias';
    if([...menu.lastElementChild.children].some(b=>!b.hidden))acoes.prepend(menu);
    if(u.admin){const novo=document.createElement('button');novo.type='button';novo.id='novoColaboradorDireto';novo.className='jose-obra-secondary';novo.textContent='+ Novo colaborador';novo.onclick=()=>u.abrirColaborador();acoes.prepend(novo);}
   }

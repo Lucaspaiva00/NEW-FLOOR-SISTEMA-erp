@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import prisma from '../src/prisma';
-import {fecharDiarias,aprovarMedicao,cancelarMedicao} from '../src/services/obrasOperacao.service';
+import {conferirDiariasJose,fecharDiarias,aprovarMedicao,cancelarMedicao} from '../src/services/obrasOperacao.service';
 import {movimentarConta} from '../src/services/pagamentos.service';
 import {consolidarObra} from '../src/services/obrasRelatorio.service';
 import {despesa} from '../src/controller/ctobra';
@@ -48,4 +48,24 @@ test('registrar despesa da obra gera conta a pagar com o mesmo valor e vínculo'
  try{await despesa({empresaId:5,body:{obraId:9,data:'2026-01-10',categoria:'Material',descricao:'Materiais da obra',valor:250}} as any,res);
  assert.equal(status,201);assert.equal(gravados[0].tipo,'SAIDA');assert.equal(gravados[0].origem,'OBRA');assert.equal(gravados[0].valor,250);assert.equal(resultado.lancamentoId,8);assert.equal(resultado.empresaId,5);assert.equal(resultado.obraId,9);
  }finally{prisma.$transaction=original;}
+});
+
+test('prévia consolida obras, separa diárias já enviadas e impede confirmar dados desatualizados',async()=>{
+ const data=new Date('2026-11-03T00:00:00Z');
+ const base={empresaId:5,colaboradorId:2,data,diaria:350,fracao:1,lancamentoId:null,colaborador:{nome:'Colaborador',funcao:'Pedreiro'}};
+ const rows=[{...base,id:1,obraId:1,obra:{nome:'Obra A'}},
+  {...base,id:2,obraId:2,obra:{nome:'Obra B'},fracao:0.5,lancamentoId:10}];
+ const db:any={$queryRaw:async()=>[],obra:{findFirst:async()=>({id:2})},
+  apontamentoObra:{findMany:async({where}:any)=>{
+   assert.equal(where.empresaId,5);
+   return rows.filter(r=>(!where.obraId||r.obraId===where.obraId)&&(where.lancamentoId!==null||!r.lancamentoId));
+  }}};
+ const filtro={inicio:'2026-11-01',fim:'2026-11-15'};
+ const geral=await conferirDiariasJose(db,5,filtro);
+ assert.deepEqual(geral.linhas.map(l=>[l.obra,l.diarias,l.valor,l.pendente]),[['Obra A',1,350,350],['Obra B',0.5,175,0]]);
+ assert.equal(geral.total,525);
+ assert.equal(geral.pendente,350);
+ assert.equal((await conferirDiariasJose(db,5,{...filtro,obraId:2})).pendente,0);
+ rows[0].diaria=375;
+ await assert.rejects(fecharDiarias(db,5,{...filtro,vencimento:'2026-11-20',revisao:geral.revisao}),/apontamentos mudaram/);
 });

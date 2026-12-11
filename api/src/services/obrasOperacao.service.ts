@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import { aplicarAvancosJose, lerAvancosJose } from "./importarAvancoJose.service";
 import {Prisma} from '@prisma/client';
 import {data,id,numero,texto,dinheiro,valorMedicao,MARCA_ESCOPO_JOSE} from './obras.service';
@@ -13,9 +14,40 @@ export async function apontarDia(db:any,empresaId:number,b:any,usuarioId?:number
  const d={fracao,diaria:antes?.diaria??c.diaria,observacoes:String(b.observacoes||'').slice(0,2000)};
  const depois=await db.apontamentoObra.upsert({where:{empresaId_colaboradorId_data_obraId:{empresaId,colaboradorId,data:dia,obraId}},create:{empresaId,obraId,colaboradorId,data:dia,...d},update:d});await historico(db,empresaId,obraId,usuarioId,'APONTAR_DIA',antes||null,depois);return depois;
 }
+function periodoDiarias(empresaId:number,b:any){
+ const inicio=data(b.inicio),fim=data(b.fim);
+ if(fim<inicio)throw Error('Período inválido.');
+ return {empresaId,data:{gte:inicio,lte:fim},...(b.obraId?{obraId:id(b.obraId)}:{})};
+}
+function revisaoDiarias(rows:{id:number;fracao:unknown;diaria:unknown;colaboradorId:number;obraId:number;data:Date}[],filtro:ReturnType<typeof periodoDiarias>){
+ return createHash('sha256').update(JSON.stringify([filtro,[...rows].sort((a,b)=>a.id-b.id).map(r=>[r.id,String(r.fracao),String(r.diaria),r.colaboradorId,r.obraId,r.data])])).digest('hex');
+}
+export async function conferirDiariasJose(db:Prisma.TransactionClient,empresaId:number,b:any){
+ const filtro=periodoDiarias(empresaId,b);
+ if((+filtro.data.lte-+filtro.data.gte)/86400000>92)throw Error('Selecione um período de até 93 dias.');
+ if(filtro.obraId)await carregarObra(db,empresaId,filtro.obraId);
+ const rows=await db.apontamentoObra.findMany({where:filtro,
+  include:{colaborador:{select:{nome:true,funcao:true}},obra:{select:{nome:true}}},orderBy:[{data:'asc'},{id:'asc'}]});
+ const grupos=new Map<string,{colaboradorId:number;obraId:number;colaborador:string;funcao:string;obra:string;diarias:number;valor:number;pendente:number;dias:{data:Date;fracao:number;diaria:number;valor:number}[]}>();
+ for(const r of rows){
+  const chave=r.colaboradorId+':'+r.obraId;
+  const grupo=grupos.get(chave)??{colaboradorId:r.colaboradorId,obraId:r.obraId,colaborador:r.colaborador.nome,funcao:r.colaborador.funcao,obra:r.obra.nome,diarias:0,valor:0,pendente:0,dias:[]};
+  const fracao=Number(r.fracao),diaria=Number(r.diaria),valor=dinheiro(fracao*diaria);
+  grupo.diarias+=fracao;grupo.valor=dinheiro(grupo.valor+valor);
+  if(!r.lancamentoId)grupo.pendente=dinheiro(grupo.pendente+valor);
+  grupo.dias.push({data:r.data,fracao,diaria,valor});
+  grupos.set(chave,grupo);
+ }
+ const linhas=[...grupos.values()].sort((a,b)=>a.colaborador.localeCompare(b.colaborador,'pt-BR')||a.obra.localeCompare(b.obra,'pt-BR'));
+ return {linhas,total:dinheiro(linhas.reduce((s,l)=>s+l.valor,0)),pendente:dinheiro(linhas.reduce((s,l)=>s+l.pendente,0)),
+  revisao:revisaoDiarias(rows.filter(r=>!r.lancamentoId),filtro)};
+}
+
 export async function fecharDiarias(db:any,empresaId:number,b:any,usuarioId?:number){
- await bloqueio(db,empresaId);const inicio=data(b.inicio),fim=data(b.fim),vencimento=data(b.vencimento);if(fim<inicio)throw Error('Período inválido.');
- const rows=await db.apontamentoObra.findMany({where:{empresaId,data:{gte:inicio,lte:fim},lancamentoId:null,...(b.obraId?{obraId:id(b.obraId)}:{})},include:{colaborador:true,obra:true}});if(!rows.length)throw Error('Nenhum apontamento pendente no período.');
+ await bloqueio(db,empresaId);const filtro=periodoDiarias(empresaId,b),fim=filtro.data.lte,vencimento=data(b.vencimento);
+ const rows=await db.apontamentoObra.findMany({where:{...filtro,lancamentoId:null},include:{colaborador:true,obra:true}});
+ if(b.revisao!==undefined&&b.revisao!==revisaoDiarias(rows,filtro))throw Error('Os apontamentos mudaram. Confira novamente o fechamento.');
+ if(!rows.length)throw Error('Nenhum apontamento pendente no período.');
  const grupos=new Map<string,any[]>();for(const r of rows){const chave=r.colaboradorId+':'+r.obraId;grupos.set(chave,[...(grupos.get(chave)||[]),r]);}
  let total=0;for(const g of grupos.values()){const valor=dinheiro(g.reduce((s:number,a:any)=>s+dinheiro(Number(a.diaria)*Number(a.fracao)),0));if(valor<=0)continue;
   const l=await db.lancamentoFinanceiro.create({data:{empresaId,origem:'OBRA',tipo:'SAIDA',descricao:`Diárias · ${g[0].colaborador.nome} · ${g[0].obra.nome}`,favorecido:g[0].colaborador.nome,valor,dataCompetencia:fim,dataVencimento:vencimento}});

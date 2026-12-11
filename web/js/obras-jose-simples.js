@@ -5,7 +5,7 @@
   if(Number(empresa.empresaid)!==5||empresa.slug!=='construarty')return;
   document.querySelector('[data-tab="cronograma"]').textContent='Mão de obra';
   $('equipe').textContent='Cadastrar equipe';
-  $('fechar').textContent='Enviar diárias ao financeiro';
+  $('fechar').textContent='Fechamento de diárias';
   const base=u.render;
   u.render=()=>{
    base();
@@ -46,13 +46,37 @@
    };
    $('camposEditor').oninput=atualizar;atualizar();
   }
-  $('fechar').onclick=()=>{
-   const obra=u.obra;if(!obra){u.erro(Error('Selecione uma obra.'));return;}
-   u.abrir('Enviar diárias ao financeiro · '+obra.nome,
-    '<p class="wide">Gera contas a pagar das diárias pendentes somente desta obra.</p>'+
-    u.campo('inicio','Primeiro dia','date','','required')+u.campo('fim','Último dia','date','','required')+u.campo('vencimento','Vencimento','date','','required'),
-    d=>u.api('/obras/fechamentos','POST',{...d,obraId:obra.id}));
-  };
+  $('fechar').onclick=()=>abrirFechamento({obraId:String(u.obra?.id||'')});
+  function abrirFechamento(padrao){
+   const opcoes=[{id:'',nome:'Todas as obras'},...u.obras.map(obra=>({id:obra.id,nome:obra.nome}))];
+   u.abrir('Fechamento de diárias',
+    '<label>Obra<select name="obraId">'+opcoes.map(o=>`<option value="${u.esc(o.id)}" ${String(o.id)===padrao.obraId?'selected':''}>${u.esc(o.nome)}</option>`).join('')+'</select></label>'+
+    u.campo('inicio','Primeiro dia','date',padrao.inicio||'','required')+u.campo('fim','Último dia','date',padrao.fim||'','required'),async dados=>{
+     const form=$('camposEditor').querySelector('[name="inicio"]');
+     const filtro={inicio:dados.inicio,fim:dados.fim,...(dados.obraId?{obraId:dados.obraId}:{})};
+     const previa=await u.api('/obras/fechamentos/previa?'+new URLSearchParams(filtro));
+     if(!form.isConnected||!$('editor').open)return {continuar:true};
+     const linhas=previa.linhas.map(l=>`<tr><td>${u.esc(l.colaborador)}<br><small>${u.esc(l.funcao)}</small></td>
+      <td>${u.esc(l.obra)}</td><td>${l.diarias.toLocaleString('pt-BR')}</td><td>${u.brl(l.valor)}</td><td>${u.brl(l.pendente)}</td>
+      <td><details><summary>Apontamentos</summary><ul>${l.dias.map(d=>`<li>${u.dia(d.data)} · ${d.fracao.toLocaleString('pt-BR')} diária · ${u.brl(d.diaria)}/dia · ${u.brl(d.valor)}</li>`).join('')}</ul></details></td></tr>`);
+     const escopo=opcoes.find(o=>String(o.id)===dados.obraId)?.nome||'Todas as obras';
+     const podeFechar=previa.pendente>0;
+     u.abrir('Conferir fechamento · '+escopo,
+      '<p class="wide">'+u.dia(filtro.inicio)+' a '+u.dia(filtro.fim)+' · <strong>Total '+u.brl(previa.total)+'</strong> · Pendente de envio '+u.brl(previa.pendente)+'</p>'+
+      '<div class="wide obra-table-wrap">'+u.tabela(['Colaborador','Obra','Diárias','Valor do período','Pendente de envio','Dias trabalhados'],linhas)+'</div>'+
+      '<button type="button" id="joseVoltarFechamento">Alterar período ou obra</button>'+
+      (podeFechar?u.campo('vencimento','Vencimento das contas a pagar','date','','required'):''),
+      podeFechar?async d=>{
+       const resultado=await u.api('/obras/fechamentos','POST',{...filtro,vencimento:d.vencimento,revisao:previa.revisao});
+       $('mensagem').textContent='Diárias enviadas ao financeiro · '+u.brl(resultado.total);
+      }:null);
+     $('joseVoltarFechamento').onclick=()=>abrirFechamento(dados);
+     $('salvarEditor').textContent='Gerar contas a pagar';
+     return {continuar:true};
+    });
+   $('salvarEditor').textContent='Conferir diárias';
+  }
+
   u.render();
  }).catch(u.erro);
 })();
