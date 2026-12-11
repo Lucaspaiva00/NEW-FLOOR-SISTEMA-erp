@@ -108,6 +108,41 @@ export const modelo = handle(async (req, res) => {
   res.send(await gerarModeloJose(modelo.linhas, modelo.periodos));
 });
 
+export const removerMedicoesDeTeste = handle(async (req, res) => {
+  const obraId = id(req.params.obraId);
+  const solicitadas = req.body?.medicaoIds;
+  if (!Array.isArray(solicitadas) || !solicitadas.length || solicitadas.length > 20) throw Error("Informe as medições de teste.");
+  const ids = [...new Set(solicitadas.map(id))];
+  const empresaId = 5;
+  const removidas = await prisma.$transaction(async db => {
+    await bloqueio(db, empresaId);
+    await carregarObra(db, empresaId, obraId);
+    const medicoes = await db.medicaoObra.findMany({ where: { empresaId, obraId }, include: { itens: true } });
+    const alvo = medicoes.filter(m => ids.includes(m.id));
+    if (alvo.length !== ids.length || alvo.length !== medicoes.length ||
+        alvo.some(m => !/^teste(?:\s+\d+)?$/i.test(m.observacoes.trim()))) {
+      throw Error("A remoção exige que todas as medições desta obra sejam identificadas como teste e estejam selecionadas.");
+    }
+    for (const m of alvo) {
+      if (!m.lancamentoId) continue;
+      const lancamentoId = m.lancamentoId;
+      await db.$queryRaw`SELECT "lancamentofinanceiroid" FROM "LancamentoFinanceiro" WHERE "lancamentofinanceiroid"=${lancamentoId} AND "empresaId"=${empresaId} FOR UPDATE`;
+      const cobranca = await db.lancamentoFinanceiro.findFirst({
+        where: { lancamentofinanceiroid: lancamentoId, empresaId, chaveOrigem: `obra-medicao:${empresaId}:${m.id}` },
+        include: { _count: { select: { pagamentos: true } } },
+      });
+      if (!cobranca || Number(cobranca.valorPago) !== 0 || cobranca._count.pagamentos ||
+          cobranca.notaFiscalId || cobranca.compraId) throw Error("A cobrança está vinculada a outro registro ou tem histórico financeiro.");
+      await db.lancamentoFinanceiro.delete({ where: { lancamentofinanceiroid: lancamentoId } });
+    }
+    await db.itemMedicaoObra.deleteMany({ where: { medicaoId: { in: ids } } });
+    await db.medicaoObra.deleteMany({ where: { empresaId, obraId, id: { in: ids } } });
+    await historico(db, empresaId, obraId, req.usuario?.id, "REMOVER_MEDICOES_DE_TESTE", alvo, null);
+    return ids;
+  }, { isolationLevel: "Serializable" });
+  res.json({ removidas });
+});
+
 export const importarEtapasModelo = handle(async (req, res) => {
   const obraId = id(req.body?.obraId);
   const detectar = req.body?.detectar === true && req.body?.confirmar !== true;
