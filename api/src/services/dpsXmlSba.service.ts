@@ -32,8 +32,8 @@ export interface DpsSbaPrevia {
   conformidadeXsdValidada:false;
   somenteHomologacao:true;
 }
-export function montarDpsPreviaSba(nota:any,agora=new Date()):DpsSbaPrevia{
-  const check=verificarCamposDpsSba(nota);
+export function montarDpsPreviaSba(nota:any,agora=new Date(),newFloor=false):DpsSbaPrevia{
+  const check=verificarCamposDpsSba(nota,newFloor);
   const pendencias=[...check.pendencias];
   const fiscal=nota?.empresaFiscal||{};
   const extra=nota?.payloadExtra&&typeof nota.payloadExtra==="object"&&!Array.isArray(nota.payloadExtra)?nota.payloadExtra:{};
@@ -95,16 +95,26 @@ export function montarDpsPreviaSba(nota:any,agora=new Date()):DpsSbaPrevia{
     "<regTrib>"+tag("opSimpNac",opSimpNac)+
     (fiscal.optanteSimplesNacional?tag("regApTribSN",regAp):"")+
     tag("regEspTrib",regEsp)+"</regTrib>";
-  const toma=tag(tipoDocumento,documento)+tag("xNome",nota.destinatarioNome)+
+  const toma=tag(tipoDocumento,documento)+(newFloor?opt("IM",digits(nota.destinatarioIm)):"")+tag("xNome",nota.destinatarioNome)+
     "<end><endNac>"+tag("cMun",digits(nota.destinatarioCodigoMunicipio))+
     tag("CEP",digits(nota.destinatarioCep))+"</endNac>"+
     tag("xLgr",nota.destinatarioEndereco)+tag("nro",nota.destinatarioNumero)+
     opt("xCpl",nota.destinatarioComplemento)+tag("xBairro",nota.destinatarioBairro)+"</end>"+
-    opt("email",nota.destinatarioEmail);
+    (newFloor?opt("fone",digits(nota.destinatarioTelefone)):"")+opt("email",nota.destinatarioEmail);
+  const enderecoObra=newFloor?extra.obra:null;
+  const temEnderecoObra=enderecoObra&&Object.values(enderecoObra).some(Boolean);
+  if(temEnderecoObra&&(!/^\d{8}$/.test(enderecoObra.cep)||!enderecoObra.rua||!enderecoObra.numero||!enderecoObra.bairro)){
+    throw Object.assign(Error("Preencha CEP, logradouro, número e bairro da obra."),{statusCode:422});
+  }
+  const obra=nota.codigoObra?tag("cObra",nota.codigoObra):temEnderecoObra
+    ?"<end>"+tag("CEP",enderecoObra.cep)+tag("xLgr",enderecoObra.rua)+tag("nro",enderecoObra.numero)+
+      opt("xCpl",enderecoObra.complemento)+tag("xBairro",enderecoObra.bairro)+"</end>":"";
+  const infoCompl=newFloor&&(nota.art||nota.informacoesAdicionais)
+    ?"<infoCompl>"+opt("idDocTec",nota.art)+opt("xInfComp",nota.informacoesAdicionais)+"</infoCompl>":"";
   const serv="<locPrest>"+tag("cLocPrestacao",digits(extra.cLocPrestacao))+"</locPrest>"+
     "<cServ>"+tag("cTribNac",cTribNac)+opt("cTribMun",extra.cTribMun)+
     opt("cNBS",digits(extra.cNBS))+tag("xDescServ",descricao)+"</cServ>"+
-    (nota.codigoObra?"<obra>"+tag("cObra",nota.codigoObra)+"</obra>":"");
+    (obra?"<obra>"+obra+"</obra>":"")+infoCompl;
   const totalTribXml=totalTrib==="PERCENTUAL"
     ?"<pTotTrib>"+["pTotTribFed","pTotTribEst","pTotTribMun"].map(k=>tag(k,Number(String(extra[k]).replace(",",".")).toFixed(2))).join("")+"</pTotTrib>"
     :tag("indTotTrib","0");
@@ -112,6 +122,7 @@ export function montarDpsPreviaSba(nota:any,agora=new Date()):DpsSbaPrevia{
     "<valores><trib>"+tag("CST",extra.ibsCbsCst)+tag("cClassTrib",extra.ibsCbsClassTrib)+"</trib></valores></IBSCBS>":"";
   const valores="<vServPrest>"+tag("vServ",fmtValor(nota.valorServicos))+"</vServPrest>"+
     "<trib><tribMun>"+tag("tribISSQN",tribIss)+tag("tpRetISSQN",tipoRet)+"</tribMun>"+
+    (newFloor&&extra.cstPis?"<tribFed><piscofins>"+tag("CST",extra.cstPis)+"</piscofins></tribFed>":"")+
     "<totTrib>"+totalTribXml+"</totTrib></trib>";
   // Mesmo instante no fuso da emissora SBA (Pedreira/SP), sem data futura
   // aparente para as regras locais da SEFIN. Não altera a competência.

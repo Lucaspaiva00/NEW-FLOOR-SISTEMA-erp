@@ -292,6 +292,8 @@ routes.route("/fiscal/notas/:id")
   .put(auth, fiscal.atualizarNota)
   .delete(auth, fiscal.removerNota);
 routes.get("/fiscal/notas/:id/conferir",auth,fiscal.conferirNota);
+routes.post("/fiscal/notas/:id/preparar-nacional",auth,requireRole(["ADMIN","SUPER_ADMIN"]),fiscal.prepararDocumentoNewFloor);
+routes.get("/fiscal/notas/:id/documento-nacional/:formato",auth,fiscal.baixarDocumentoNewFloor);
 routes.get("/fiscal/notas/:id/payload", auth, fiscal.visualizarPayload);
 routes.post("/fiscal/notas/:id/emitir", auth, fiscal.emitirNota);
 routes.get("/fiscal/atalho-boleto-santander", auth, requireRole(["ADMIN", "SUPER_ADMIN"]), atalhoBoletoSantander);

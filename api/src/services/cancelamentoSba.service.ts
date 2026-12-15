@@ -1,3 +1,4 @@
+import {notaDiretaNewFloor} from './nfseDiretaNewFloor.service';
 import {DOMParser} from '@xmldom/xmldom';
 import {gzipSync,gunzipSync} from 'node:zlib';
 const NS='http://www.sped.fazenda.gov.br/nfse';
@@ -12,7 +13,7 @@ export function validarMotivoCancelamentoSba(codigo:unknown,motivo:unknown){
 export function montarCancelamentoSba(nota:any,codigo:unknown,motivo:unknown,agora=new Date()){
  const m=validarMotivoCancelamentoSba(codigo,motivo);
  const chave=String(nota.chave||''),cnpj=String(nota.empresaFiscal?.cnpj||'').replace(/\D/g,'');
- if(nota.empresaId!==2||nota.empresa?.slug!=='sba'||nota.tipo!=='NFSE'||nota.status!=='AUTORIZADA'||(nota.ambienteEmissao||nota.empresaFiscal?.ambiente)!=='PRODUCAO'||!/^\d{50}$/.test(chave)||!/^\d{14}$/.test(cnpj))throw falha('Selecione uma NFS-e da SBA autorizada em produção.');
+ if((!(nota.empresaId===2&&nota.empresa?.slug==='sba')&&!notaDiretaNewFloor(nota))||nota.tipo!=='NFSE'||nota.status!=='AUTORIZADA'||(nota.ambienteEmissao||nota.empresaFiscal?.ambiente)!=='PRODUCAO'||!/^\d{50}$/.test(chave)||!/^\d{14}$/.test(cnpj))throw falha('Selecione uma NFS-e Nacional autorizada em produção.');
  const id='PRE'+chave+'101101';
  const hora=new Date(agora.getTime()-10800000).toISOString().replace(/\.\d{3}Z$/,'-03:00');
  const xml='<?xml version="1.0" encoding="UTF-8"?>'+`<pedRegEvento xmlns="${NS}" versao="1.01"><infPedReg Id="${id}"><tpAmb>1</tpAmb><verAplic>PAIVA_TECH_1.0</verAplic><dhEvento>${hora}</dhEvento><CNPJAutor>${cnpj}</CNPJAutor><chNFSe>${chave}</chNFSe><e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>${m.codigo}</cMotivo><xMotivo>${escape(m.motivo)}</xMotivo></e101101></infPedReg></pedRegEvento>`;

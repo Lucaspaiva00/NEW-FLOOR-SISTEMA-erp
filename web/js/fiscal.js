@@ -553,6 +553,19 @@
     setIfEmpty("cofinsSituacaoTributaria", e.cofinsSituacaoTributariaPadrao);
   }
 
+  function atualizarCamposPortalNacional() {
+    const ativo = $("nfTipo").value === "NFSE" && empresaSelecionada()?.portalNacionalNewFloor;
+    for (const id of ["nfSerie", "nfDestIe", "nfIndicadorIe", "nfCnaeServico", "nfValorProdutos", "nfValorFrete", "nfValorSeguro", "nfValorOutras"]) {
+      const input = $(id);
+      input.closest("div").hidden = Boolean(ativo) && (input.value === "" || Number(input.value) === 0 ||
+        ["nfSerie", "nfDestIe", "nfIndicadorIe", "nfCnaeServico"].includes(id));
+    }
+    $("nfDataEmissao").parentElement.querySelector("label").textContent = ativo ? "Data de competência" : "Data de emissão";
+    $("nfItemListaServico").parentElement.querySelector("label").textContent = ativo ? "Código de tributação nacional" : "Item lista de serviço";
+    $("nfPayloadExtra").closest("details").hidden = Boolean(ativo);
+    document.dispatchEvent(new CustomEvent("fiscal-portal-nacional", { detail: Boolean(ativo) }));
+  }
+
   function atualizarTipoNota() {
     const tipo = $("nfTipo").value;
     $("blocoNfe").classList.toggle("d-none", tipo !== "NFE");
@@ -562,6 +575,7 @@
     $("nfValorServicos").closest("div").classList.toggle("opacity-50", tipo !== "NFSE");
     aplicarPadroesEmpresa({ preservarItens: true });
     calcularTotais();
+    atualizarCamposPortalNacional();
   }
 
   function adicionarItem(item = {}) {
@@ -1026,9 +1040,11 @@
       ${editavel ? `<button type="button" class="btn btn-outline-danger" data-excluir-nota="${n.notafiscalid}">Excluir rascunho</button>` : ""}
       ${editavel ? `<button type="button" class="btn btn-outline-primary" data-editar-nota="${n.notafiscalid}">Editar</button>` : ""}
       ${externaSba ? `<button type="button" class="btn btn-outline-success" data-externa-download="${n.notafiscalid}" data-tipo="xml">Baixar XML original</button>${n.payloadExtra.temPdf ? `<button type="button" class="btn btn-outline-success" data-externa-download="${n.notafiscalid}" data-tipo="pdf">Baixar DANFE PDF</button>` : ''}<a class="btn btn-outline-secondary" href="https://emissor.sieg.com/" target="_blank" rel="noopener">Abrir SIEG Emissor</a>` : ''}
+      ${n.portalNacional && ["AUTORIZADA", "CANCELADA"].includes(n.status) ? ["xml", "pdf"].map(tipo => `<button type="button" class="btn btn-outline-success" data-nacional-download="${n.notafiscalid}" data-tipo="${tipo}">Baixar ${tipo === "pdf" ? "DANFSe PDF" : "XML"}</button>`).join("") : ""}
       ${n.caminhoXml ? `<a class="btn btn-outline-success" target="_blank" rel="noopener" href="${esc(n.caminhoXml)}">XML</a>` : ""}
       ${pdfImpressao && ["AUTORIZADA", "CANCELADA"].includes(n.status) ? `<a class="btn btn-outline-primary" target="_blank" rel="noopener" href="${esc(pdfImpressao)}">Imprimir nota</a>` : ""}
       ${pdfDownload ? `<a class="btn btn-outline-success" target="_blank" rel="noopener" download href="${esc(pdfDownload)}">Baixar PDF</a>` : ""}
+      ${editavel && n.preparaPortalNacional ? `<button type="button" class="btn btn-outline-primary" data-testar-certificado="${n.notafiscalid}">Validar no Portal Nacional</button>` : ""}
       ${editavel ? `<button type="button" class="btn btn-outline-primary" data-conferir-nota="${n.notafiscalid}">Conferir dados</button>` : ""}
       ${consultavel ? `<button type="button" class="btn btn-outline-dark" data-consultar-nota="${n.notafiscalid}">Consultar</button>` : ""}
       ${n.status === "AUTORIZADA" && n.tipo === "NFE" && !externaSba ? `<button type="button" class="btn btn-outline-primary" data-carta-correcao="${n.notafiscalid}">Carta de correção</button>` : ""}
@@ -1065,14 +1081,15 @@
     }
   }
 
-  async function executarAcaoNota(id, acao, titulo, confirmacao = null) {
+  async function executarAcaoNota(id, acao, titulo, confirmacao = null, dados = {}) {
     if (confirmacao) {
       const conf = await Swal.fire(confirmacao);
       if (!conf.isConfirmed) return;
     }
     try {
       Swal.fire({ title: titulo, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-      const n = await api(`/fiscal/notas/${id}/${acao}`, { method: "POST", body: JSON.stringify({}) });
+      const retorno = await api(`/fiscal/notas/${id}/${acao}`, { method: "POST", body: JSON.stringify(dados) });
+      const n = retorno.notafiscalid ? retorno : await api(`/fiscal/notas/${id}`);
       Swal.close();
       await Promise.all([carregarNotas(), carregarDashboard()]);
       notaAtual = n;
@@ -1101,7 +1118,9 @@
       cancelButtonText: "Cancelar",
     });
     if (!conf.isConfirmed) return;
-    await executarAcaoNota(id, "emitir", "Enviando documento fiscal...");
+    await executarAcaoNota(id, "emitir", "Enviando documento fiscal...", null, conferencia.portalNacional
+      ? { confirmacao: "EMITIR_NOTA_REAL", versaoConfirmada: n.updatedAt, valorConfirmado: n.valorTotal }
+      : {});
   }
 
   async function consultarNota(id) {
@@ -1129,12 +1148,25 @@
       },
     });
     if (!result.isConfirmed) return;
+    const atual = notaAtual?.notafiscalid === Number(id) ? notaAtual : await api(`/fiscal/notas/${id}`);
+    const dados = { justificativa: result.value };
+    if (atual.portalNacional) {
+      const motivo = await Swal.fire({
+        title: "Motivo do cancelamento", input: "select",
+        inputOptions: { 1: "Erro na emissão", 2: "Serviço não prestado", 9: "Outros" },
+        inputPlaceholder: "Selecione", showCancelButton: true,
+        confirmButtonText: "Confirmar cancelamento", inputValidator: value => !value && "Selecione o motivo.",
+      });
+      if (!motivo.isConfirmed) return;
+      Object.assign(dados, { codigoMotivo: motivo.value, confirmacao: "CANCELAR_NFSE_REAL", chaveConfirmada: atual.chave, versaoConfirmada: atual.updatedAt });
+    }
     try {
       Swal.fire({ title: "Solicitando cancelamento...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-      const n = await api(`/fiscal/notas/${id}/cancelar`, {
+      const retorno = await api(`/fiscal/notas/${id}/cancelar`, {
         method: "POST",
-        body: JSON.stringify({ justificativa: result.value }),
+        body: JSON.stringify(dados),
       });
+      const n = retorno.notafiscalid ? retorno : await api(`/fiscal/notas/${id}`);
       Swal.close();
       await Promise.all([carregarNotas(), carregarDashboard()]);
       notaAtual = n;
@@ -1226,7 +1258,7 @@
     $("btnImportarProposta").addEventListener("click", importarProposta);
     $("btnAdicionarItemFiscal").addEventListener("click", () => adicionarItem());
     $("nfTipo").addEventListener("change", atualizarTipoNota);
-    $("nfEmpresa").addEventListener("change", () => aplicarPadroesEmpresa());
+    $("nfEmpresa").addEventListener("change", () => { aplicarPadroesEmpresa(); atualizarCamposPortalNacional(); });
     $("nfCliente").addEventListener("change", () => {
       const c = clientes.find((x) => x.clienteid === Number($("nfCliente").value));
       preencherDestinatario(c);
@@ -1267,6 +1299,29 @@
       const abrirNotaBtn = event.target.closest("[data-abrir-nota]");
       if (abrirNotaBtn) {
         abrirDetalheNota(abrirNotaBtn.dataset.abrirNota);
+        return;
+      }
+      const diagnostico = event.target.closest("[data-testar-certificado]");
+      if (diagnostico) {
+        try {
+          const resultado = await api(`/fiscal/notas/${diagnostico.dataset.testarCertificado}/preparar-nacional`, { method: "POST" });
+          await Swal.fire({ icon: "success", title: "Validação concluída", text: resultado.mensagem });
+        } catch (error) { mostrarErro(error, "A validação da NFS-e falhou"); }
+        return;
+      }
+      const documentoNacional = event.target.closest("[data-nacional-download]");
+      if (documentoNacional) {
+        const { nacionalDownload: id, tipo } = documentoNacional.dataset;
+        try {
+          const response = await fetch(`${API_URL}/fiscal/notas/${id}/documento-nacional/${tipo}`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!response.ok) throw new Error((await response.json()).error || "Documento indisponível.");
+          const url = URL.createObjectURL(await response.blob());
+          const link = Object.assign(document.createElement("a"), { href: url, download: `nfse-${notaAtual?.numero || id}.${tipo}` });
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) { mostrarErro(error); }
         return;
       }
       const editarNotaBtn = event.target.closest("[data-editar-nota]");

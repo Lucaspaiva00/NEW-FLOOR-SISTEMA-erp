@@ -1,10 +1,23 @@
+import {dadosDpsNewFloor} from './nfseDiretaNewFloor.service';
+import {validarDestinoNewFloor} from './sefinTransmissaoSba.service';
 import {DOMParser,XMLSerializer} from '@xmldom/xmldom';
 import {montarDpsPreviaSba} from './dpsXmlSba.service';
 import {validarTesteProducaoSba,validarDestinoSba} from './sefinTransmissaoSba.service';
 /** Adaptação explícita ao XSD de produção 1.01/20260209. */
 export function montarDpsProducaoSba(nota:any,agora=new Date()){
  validarOperacaoProducaoSba(nota);
- const previa=montarDpsPreviaSba(nota,agora);
+ return montarDpsProducao(nota,agora);
+}
+
+export function montarDpsProducaoNewFloor(nota:any,agora=new Date()){
+ validarDestinoNewFloor(nota);
+ const dps = dadosDpsNewFloor(nota);
+ validarComposicao(dps,false);
+ return montarDpsProducao(dps,agora,true);
+}
+
+function montarDpsProducao(nota:any,agora:Date,newFloor=false){
+ const previa=montarDpsPreviaSba(nota,agora,newFloor);
  if(!previa.xml)return {...previa,somenteHomologacao:false};
  const NS='http://www.sped.fazenda.gov.br/nfse';
  const doc=new DOMParser().parseFromString(previa.xml,'application/xml');
@@ -29,13 +42,18 @@ export function validarOperacaoProducaoSba(nota:any){
  if((nota.ambienteEmissao||nota.empresaFiscal.ambiente)!=='PRODUCAO')falhar('Selecione produção na emissora SBA.');
  if(nota.payloadExtra?.testeHomologacao)falhar('Documento marcado para homologação não pode ser emitido em produção.');
  if(nota.payloadExtra?.sbaTesteProducao===true){validarTesteProducaoSba(nota);return;}
+ validarComposicao(nota,true);
+}
+
+function validarComposicao(nota:any,exigirProposta:boolean){
+ const falhar=(s:string)=>{throw Object.assign(Error(s),{statusCode:422});};
  const p=nota.proposta;
- if(!nota.propostaId||!p||p.propostaid!==nota.propostaId||p.empresaId!==nota.empresaId)falhar('Vincule uma proposta da SBA à nota antes de emitir em produção.');
- if(!nota.clienteId||p.clienteId!==nota.clienteId)falhar('O cliente da nota deve corresponder ao cliente da proposta.');
- if(['RECUSADA','CANCELADA'].includes(p.status)||p.planoRecebimento?.origemFaturamento==='EXTERNO')falhar('A proposta está recusada, cancelada ou faturada por nota externa.');
+ if((exigirProposta||nota.propostaId)&&(!p||p.propostaid!==nota.propostaId||p.empresaId!==nota.empresaId))falhar('Vincule uma proposta da empresa à nota antes de emitir em produção.');
+ if(p&&(!nota.clienteId||p.clienteId!==nota.clienteId))falhar('O cliente da nota deve corresponder ao cliente da proposta.');
+ if(p&&(['RECUSADA','CANCELADA'].includes(p.status)||p.planoRecebimento?.origemFaturamento==='EXTERNO'))falhar('A proposta está recusada, cancelada ou faturada por nota externa.');
  const cents=(v:any)=>{const n=Number(v??0);if(!Number.isFinite(n)||n<0)falhar('Valor inválido na composição da nota.');return Math.round(n*100);};
  const total=cents(nota.valorTotal),servicos=cents(nota.valorServicos);
- if(total<=0||total!==servicos||total!==cents(Number(p.subtotal)+Number(p.frete||0)))falhar('O valor dos serviços e o total da nota devem corresponder ao total da proposta.');
+ if(total<=0||total!==servicos||(p&&total!==cents(Number(p.subtotal)+Number(p.frete||0))))falhar('O valor dos serviços e o total da nota devem corresponder ao total da proposta.');
  if(['valorProdutos','valorFrete','valorSeguro','valorOutrasDespesas','valorDesconto'].some(k=>cents(nota[k])!==0))falhar('A NFS-e direta deve conter somente serviços. Frete, despesas e descontos globais exigem composição fiscal específica.');
  // O mapeamento atual não envia valores de retenções federais; nunca descartá-los silenciosamente.
  if(Number(nota.aliquotaIss||0)>0)falhar('Alíquota específica de ISS exige composição fiscal própria; confira a apuração antes de transmitir.');

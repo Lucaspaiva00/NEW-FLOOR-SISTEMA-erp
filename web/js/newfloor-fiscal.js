@@ -16,6 +16,10 @@
    div.className="col-md-3";
    div.innerHTML='<label for="nfDestEmailAdicional">E-mail adicional (opcional)</label>'+
     '<input id="nfDestEmailAdicional" type="email" class="form-control" maxlength="254" placeholder="copia@empresa.com.br">'+
+    '<div id="nfOpcoesPortalNacional" class="row g-3 mt-1">'+
+    '<label class="col-12 col-sm-4">Total aproximado dos tributos<select id="nfModoTotalTributos" class="form-select"><option value="">Percentuais informados acima</option><option value="0">Dispensado de informar</option></select></label>'+
+    '<label class="col-12 col-sm-4">Indicador de operação IBS/CBS<input id="nfIbsOperacao" class="form-control" maxlength="6" inputmode="numeric"></label>'+
+    '</div>'+
     '<small class="text-muted">Cópia do documento autorizado para outro destinatário.</small>';
    email.closest(".col-md-3")?.after(div);
   }
@@ -50,12 +54,14 @@
   // Campos da NFS-e Nacional exclusivos da New Floor. Preenchidos
   // conscientemente pelo usuário/contabilidade, nunca presumidos.
   const nfseBloco=$("blocoNfse");
+  let portalNacional=false;
+  document.addEventListener("fiscal-portal-nacional",event=>{portalNacional=event.detail;if($("nfTributosNewFloor"))$("nfTributosNewFloor").open=!portalNacional;});
   if(nfseBloco && !$("nfTributosNewFloor")){
-   const painel=document.createElement("div");
+   const painel=document.createElement("details");
    painel.id="nfTributosNewFloor";
    painel.className="border rounded p-3 mt-3";
-   painel.innerHTML='<h6>Tributação — NFS-e Nacional (New Floor)</h6>'+
-    '<p class="small text-muted">Preencha conforme a orientação contábil. Campos em branco não geram percentuais ou CST fictícios. Essas informações serão incluídas no JSON enviado à Focus.</p>'+
+   painel.innerHTML='<summary class="fw-semibold">Tributação e classificação do serviço</summary>'+
+    '<p class="small text-muted">Preencha conforme a orientação contábil. Campos em branco não geram percentuais ou CST fictícios. Os campos aplicáveis são enviados com a nota.</p>'+
     '<div class="row g-3">'+
     '<label class="col-12 col-sm-3">Situação tributária PIS/COFINS<input id="nfTribPis" class="form-control" maxlength="2" placeholder="CST"></label>'+
     '<label class="col-12 col-sm-3">Total tributos federais (%)<input id="nfTribFederal" type="number" min="0" max="100" step="0.01" class="form-control" placeholder="Conforme contabilidade"></label>'+
@@ -137,6 +143,9 @@
   function carregarTributos(){
    let extra={};
    try{extra=JSON.parse($("nfPayloadExtra")?.value||"{}");}catch(_){return;}
+   $("nfOpcoesPortalNacional").hidden=!portalNacional;
+   $("nfModoTotalTributos").value=extra.indTotTrib??"";
+   $("nfIbsOperacao").value=extra.ibsCbsIndOp??"";
    for(const [id,key]of camposTrib){const input=$(id);if(input)input.value=extra[key]??"";}
    emissoraOriginal=emissoraNota.value;
    omissaoSalva=extra.inscricao_municipal_prestador===null;
@@ -169,7 +178,7 @@
    for(const [id,key]of camposTrib){
     const input=$(id),value=input?.value.trim()||"";
     if(!input)continue;
-    if(!value)continue; // Preserva JSON avançado colado pelo contador mesmo sem preencher o formulário.
+    if(!value){if(portalNacional)delete extra[key];continue;} // Preserva JSON avançado colado pelo contador mesmo sem preencher o formulário.
     if(key==="situacao_tributaria_pis_cofins"){
       if(!/^\d{2}$/.test(value)){event.preventDefault();event.stopImmediatePropagation();alert("Informe o CST de PIS/COFINS com 2 dígitos, conforme a contabilidade.");return;}
       extra[key]=value;
@@ -185,6 +194,16 @@
       if(!Number.isFinite(numero)||numero<0||numero>100){event.preventDefault();event.stopImmediatePropagation();alert("Revise os percentuais tributários informados.");return;}
       extra[key]=numero;
     }
+   }
+   if(portalNacional){
+    const indicador=$("nfIbsOperacao").value.trim();
+    if(indicador && !/^\d{6}$/.test(indicador)){event.preventDefault();event.stopImmediatePropagation();alert("Informe o indicador de operação IBS/CBS com seis dígitos.");return;}
+    if(indicador){extra.ibsCbsIndOp=indicador;extra.ibsCbsIndDest="0";}
+    else {delete extra.ibsCbsIndOp;delete extra.ibsCbsIndDest;}
+    if($("nfModoTotalTributos").value==="0"){
+     extra.indTotTrib="0";
+     for(const [,key]of camposTrib)if(key.startsWith("percentual_total_tributos_"))delete extra[key];
+    }else delete extra.indTotTrib;
    }
    if($("nfTipo").value==="NFSE" && $("nfObraModo")){
     const modo=$("nfObraModo").value;
@@ -209,7 +228,7 @@
   const colocarEnvio=()=>{
    const nota=window.__newFloorNotaAtual;
    if(!nota || nota.status!=="AUTORIZADA" || !botoes || botoes.querySelector("[data-envio-email-newfloor]"))return;
-   if(nota.tipo==="NFSE" && (nota.padraoNfseEmissao || nota.empresaFiscal?.padraoNfse)==="NACIONAL")return;
+   if(!nota.portalNacional && nota.tipo==="NFSE" && (nota.padraoNfseEmissao || nota.empresaFiscal?.padraoNfse)==="NACIONAL")return;
    const botao=document.createElement("button");
    botao.type="button";botao.className="btn btn-outline-primary";
    botao.dataset.envioEmailNewfloor=String(nota.notafiscalid);
