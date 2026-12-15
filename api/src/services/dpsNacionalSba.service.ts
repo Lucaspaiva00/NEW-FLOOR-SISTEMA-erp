@@ -9,7 +9,7 @@ export const SEFIN_PRODUCAO_DOCS = "https://sefin.nfse.gov.br/SefinNacional/docs
  * declara que uma DPS está válida em XSD ou apta a ser enviada.
  * Layout nacional 1.01 atualizado em 20/10/2026 na produção restrita.
  */
-export function verificarCamposDpsSba(nota:any): { pendencias:string[]; avisos:string[] } {
+export function verificarCamposDpsSba(nota:any,newFloor=false): { pendencias:string[]; avisos:string[] } {
   const pendencias:string[]=[];
   const avisos:string[]=[];
   const digitos=(v:unknown)=>String(v??"").replace(/\D/g,"");
@@ -17,11 +17,11 @@ export function verificarCamposDpsSba(nota:any): { pendencias:string[]; avisos:s
   if(!nota || nota.tipo!=="NFSE") return {pendencias:["Selecione uma nota de serviço (NFS-e)."],avisos};
   const fiscal=nota.empresaFiscal||{};
   colocar(!!fiscal.ativo,"A empresa emissora precisa estar ativa.");
-  colocar(digitos(fiscal.cnpj).length===14,"Confira o CNPJ da SBA no cadastro fiscal.");
+  colocar(digitos(fiscal.cnpj).length===14,"Confira o CNPJ da emissora no cadastro fiscal.");
   colocar(!!String(fiscal.razaoSocial||"").trim(),"Informe a razão social da emissora.");
-  colocar(!!String(fiscal.inscricaoMunicipal||"").trim(),"Informe a inscrição municipal da SBA.");
+  colocar(newFloor||!!String(fiscal.inscricaoMunicipal||"").trim(),"Informe a inscrição municipal da emissora.");
   colocar(/^\d{7}$/.test(digitos(fiscal.codigoMunicipioIbge)),"Confira o código IBGE do município do prestador.");
-  colocar(!!fiscal.certificadoCriptografado,"Cadastre o certificado digital A1 da SBA.");
+  colocar(!!fiscal.certificadoCriptografado,"Cadastre o certificado digital A1 da emissora.");
   colocar(!!String(nota.destinatarioNome||"").trim(),"Informe nome ou razão social do tomador.");
   colocar([11,14].includes(digitos(nota.destinatarioCnpj||nota.destinatarioCpf).length),
     "Informe CPF ou CNPJ válido do tomador.");

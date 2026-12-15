@@ -1,3 +1,4 @@
+import {notaDiretaNewFloor} from './nfseDiretaNewFloor.service';
 import {createDecipheriv,hkdfSync} from 'node:crypto';
 import {request} from 'node:https';
 import {gunzipSync} from 'node:zlib';
@@ -22,6 +23,21 @@ export function validarDestinoSba(nota:any,permitirProducao=false){
   return;
  }
  if(ambiente!=='HOMOLOGACAO')throw erro('A transmissão da SBA está disponível somente em homologação.');
+}
+
+export function validarDestinoNewFloor(nota:any){
+ if (!notaDiretaNewFloor(nota,true) || nota.empresa?.slug !== 'new-floor')
+  throw erro('Emissão direta indisponível para esta emissora.',403);
+ if ((nota.ambienteEmissao || nota.empresaFiscal.ambiente) !== 'PRODUCAO')
+  throw erro('A emissão nacional da New Floor exige ambiente de produção.');
+ const serie = Number(nota.empresaFiscal.serieNfse);
+ if (!Number.isInteger(serie) || serie < 1 || serie > 49999)
+  throw erro('Informe uma série DPS da faixa de aplicativo próprio (1 a 49999).');
+}
+
+export async function comA1NewFloor<T>(nota:any,usar:(pfx:Buffer,senha:string)=>Promise<T>):Promise<T>{
+ validarDestinoNewFloor(nota);
+ return usarA1Validado(nota,usar);
 }
 
 /** Liberação inicial de produção limitada ao ensaio aprovado pelo administrador. */
@@ -97,9 +113,16 @@ export function validarTitularCertificadoA1(pfx:Buffer,senha:string,cnpj:string)
 }
 
 export async function solicitarSefinSba(nota:any,method:'GET'|'POST',path:string,body?:any):Promise<{httpStatus:number,data:any}>{
- validarDestinoSba(nota,true);
+ return solicitarSefin(nota,method,path,body,comA1Sba);
+}
+
+export async function solicitarSefinNewFloor(nota:any,method:'GET'|'POST',path:string,body?:any){
+ return solicitarSefin(nota,method,path,body,comA1NewFloor);
+}
+
+async function solicitarSefin(nota:any,method:'GET'|'POST',path:string,body:any,certificado:typeof comA1NewFloor):Promise<{httpStatus:number,data:any}>{
  if(!((method==='POST'&&(path==='/nfse'||/^\/nfse\/\d{50}\/eventos$/.test(path)))||(method==='GET'&&/^\/(?:dps\/DPS\d{42}|nfse\/\d{50}(?:\/eventos\/101101\/1)?)$/.test(path))))throw erro('Operação SEFIN não permitida.');
- return comA1Sba(nota,(pfx,senha)=>new Promise((resolve,reject)=>{
+ return certificado(nota,(pfx,senha)=>new Promise((resolve,reject)=>{
   const texto=body===undefined?undefined:JSON.stringify(body);
   const base=(nota.ambienteEmissao||nota.empresaFiscal.ambiente)==='PRODUCAO'?'https://sefin.nfse.gov.br/SefinNacional':SEFIN_RESTRITA_BASE;
   const req=request(base+path,{

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes,createCipheriv,hkdfSync} from 'node:crypto';
 import forge from 'node-forge';
-import {montarDpsProducaoSba,validarOperacaoProducaoSba} from '../src/services/dpsProducaoSba.service';
+import {montarDpsProducaoNewFloor,montarDpsProducaoSba,validarOperacaoProducaoSba} from '../src/services/dpsProducaoSba.service';
 import {validarDestinoSba} from '../src/services/sefinTransmissaoSba.service';
 import {validarDpsProducaoSba} from '../src/services/validacaoXsdProducaoSba.service';
 import {assinarDpsXmlSba} from '../src/services/xmlAssinaturaDpsSba.service';
@@ -22,12 +22,12 @@ function certificadoTeste(){
   const asn1=forge.pkcs12.toPkcs12Asn1(keys.privateKey,[cert],senha,{algorithm:"3des"});
   return {arquivo:Buffer.from(forge.asn1.toDer(asn1).getBytes(),"binary").toString("base64"),senha};
 }
-function envelopeTeste(arquivo:string,senha:string){
+function envelopeTeste(arquivo:string,senha:string,empresaId=2){
   const chave=Buffer.from(hkdfSync("sha256",process.env.CERTIFICADO_ENCRYPTION_KEY!,
     "sba-certificado-a1","fiscal-v1",32));
   const iv=randomBytes(12);
   const cipher=createCipheriv("aes-256-gcm",chave,iv);
-  cipher.setAAD(Buffer.from("2:9"));
+  cipher.setAAD(Buffer.from(empresaId+":9"));
   const data=Buffer.concat([cipher.update(JSON.stringify({arquivo,senha}),"utf8"),cipher.final()]);
   return JSON.stringify({v:1,iv:iv.toString("base64"),tag:cipher.getAuthTag().toString("base64"),data:data.toString("base64")});
 }
@@ -72,4 +72,46 @@ test('cancelamento assinado com A1 sintético passa XSD oficial e não faz requi
  const old=process.env.CERTIFICADO_ENCRYPTION_KEY;process.env.CERTIFICADO_ENCRYPTION_KEY='laboratorio-producao-sba';
  try{const n:any=nota();n.status='AUTORIZADA';n.chave='2'.repeat(50);const c=certificadoTeste();const d=montarCancelamentoSba(n,'9','Cancelamento para validação em laboratório.');const a=assinarCancelamentoSba(d.xml,envelopeTeste(c.arquivo,c.senha),2,9);const r=await validarEventoSba(a.xmlAssinado);assert.equal(r.valido,true,String(r.erro));assert.ok(a.signatureVerificada);}
  finally{if(old===undefined)delete process.env.CERTIFICADO_ENCRYPTION_KEY;else process.env.CERTIFICADO_ENCRYPTION_KEY=old;}
+});
+
+test('New Floor assina o leiaute de produção sem Focus e preserva o endereço da obra no XML', async () => {
+ const oldFlag=process.env.NFSE_NEW_FLOOR_PORTAL_NACIONAL;
+ const oldKey=process.env.CERTIFICADO_ENCRYPTION_KEY;
+ process.env.NFSE_NEW_FLOOR_PORTAL_NACIONAL='true';
+ process.env.CERTIFICADO_ENCRYPTION_KEY='laboratorio-producao-newfloor';
+ try {
+  const n=notaNormal();
+  n.empresaId=1;
+  n.empresa={slug:'new-floor'};
+  n.propostaId=null;
+  n.proposta=null;
+  n.empresaFiscal={...n.empresaFiscal,empresaId:1,cnpj:'46429017000160',provedor:'FOCUS_NFE',codigoMunicipioIbge:'3512803',itemListaServicoPadrao:'070701'};
+  n.destinatarioEmail='principal@example.com;financeiro@example.com';
+  n.destinatarioTelefone='(19) 99999-0000';
+  n.destinatarioIm='123456';
+  n.art='123456';
+  n.informacoesAdicionais='Serviço conforme contrato';
+  n.payloadExtra={
+   codigo_municipio_prestacao:'3512803',codigo_nbs:'101075000',inscricao_municipal_prestador:null,
+   situacao_tributaria_pis_cofins:'08',percentual_total_tributos_federais:0,
+   percentual_total_tributos_estaduais:0,percentual_total_tributos_municipais:4.28,
+   cep_obra:'13150000',logradouro_obra:'Rua da Obra',numero_obra:'21',bairro_obra:'Centro',
+  };
+  const d=montarDpsProducaoNewFloor(n);
+  assert.deepEqual(d.pendencias,[]);
+  assert.match(d.xml,/<obra><end><CEP>13150000<\/CEP>/);
+  assert.match(d.xml,/<infoCompl><idDocTec>123456<\/idDocTec><xInfComp>Serviço conforme contrato<\/xInfComp>/);
+  assert.match(d.xml,/<email>principal@example.com<\/email>/);
+  assert.doesNotMatch(d.xml,/<prest><CNPJ>46429017000160<\/CNPJ><IM>/);
+  const c=certificadoTeste();
+  const a=assinarDpsXmlSba(d.xml,envelopeTeste(c.arquivo,c.senha,1),1,9);
+  const r=await validarDpsProducaoSba(a.xmlAssinado);
+  assert.equal(r.valido,true,String(r.erro));
+  assert.throws(()=>montarDpsProducaoNewFloor({...n,empresaFiscal:{...n.empresaFiscal,cnpj:'11111111000111'}}),/indisponível/);
+  assert.throws(()=>montarDpsProducaoNewFloor({...n,payloadEnviado:{cnpj_prestador:n.empresaFiscal.cnpj}}),/indisponível/);
+  assert.throws(()=>montarDpsProducaoNewFloor({...n,issRetido:true}),/retenções/);
+ } finally {
+  if(oldFlag===undefined)delete process.env.NFSE_NEW_FLOOR_PORTAL_NACIONAL;else process.env.NFSE_NEW_FLOOR_PORTAL_NACIONAL=oldFlag;
+  if(oldKey===undefined)delete process.env.CERTIFICADO_ENCRYPTION_KEY;else process.env.CERTIFICADO_ENCRYPTION_KEY=oldKey;
+ }
 });
