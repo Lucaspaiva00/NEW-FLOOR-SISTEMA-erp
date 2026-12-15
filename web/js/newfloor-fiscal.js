@@ -4,6 +4,105 @@
  if(!tokenNewFloor || !document.getElementById("formNotaFiscal"))return;
  const $=id=>document.getElementById(id);
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function organizarNotaEmAbas(){
+  const modal=$("modalNotaFiscal");
+  const form=$("formNotaFiscal");
+  const documento=$("nfTipo").closest(".row");
+  const tomador=$("nfDestNome").closest(".row");
+  const itens=$("listaItensFiscal");
+  const totais=$("nfValorTotal").closest(".row");
+  const adicionais=$("nfInformacoesAdicionais");
+  const barra=document.createElement("div");
+  barra.className="nav nav-pills gap-2 mb-4 flex-wrap";
+  barra.setAttribute("role","tablist");
+  barra.setAttribute("aria-label","Preenchimento da nota fiscal");
+  documento.parentElement.prepend(barra);
+
+  const cliente=$("nfCliente").parentElement;
+  const linhaCliente=document.createElement("div");
+  linhaCliente.className="row mb-3";
+  linhaCliente.append(cliente);
+  const cadastro=document.createElement("details");
+  cadastro.className="border rounded p-3";
+  const resumo=document.createElement("summary");
+  resumo.className="fw-semibold mb-2";
+  resumo.textContent="Conferir dados do tomador";
+  cadastro.append(resumo,tomador);
+
+  const abas=[
+   ["documento","Documento",[$("avisoRevisaoFiscal"),documento.parentElement.querySelector(".fiscal-import-box"),documento.previousElementSibling,documento]],
+   ["tomador","Tomador",[linhaCliente,cadastro]],
+   ["servicos","Serviços e valores",[itens.previousElementSibling,itens,totais.previousElementSibling,totais]],
+   ["tributacao","Tributação e classificação",[$("blocoNfse")]],
+   ["nfe","Configuração NF-e",[$("blocoNfe")]],
+   ["adicionais","Informações adicionais",[...documento.parentElement.children].filter(el=>
+    el.classList.contains("fiscal-section-title")&&el.textContent.trim()==="Informações adicionais"
+   ).flatMap(el=>{const nodes=[];for(let atual=el;atual;atual=atual.nextElementSibling)nodes.push(atual);return nodes;})],
+  ];
+  // Resolve os limites das seções antes de mover os elementos do formulário.
+  const tituloTomador=[...documento.parentElement.children].find(el=>el.classList.contains("fiscal-section-title")&&el.textContent.trim()==="Destinatário / tomador");
+  tituloTomador?.remove();
+  const paineis=abas.map(([chave,nome,elementos])=>{
+   const botao=document.createElement("button");
+   botao.id="nf-aba-"+chave;
+   botao.type="button";
+   botao.className="nav-link";
+   botao.textContent=nome;
+   botao.setAttribute("role","tab");
+   const painel=document.createElement("section");
+   painel.id="nf-painel-"+chave;
+   painel.setAttribute("role","tabpanel");
+   painel.setAttribute("aria-labelledby",botao.id);
+   botao.setAttribute("aria-controls",painel.id);
+   painel.append(...elementos.filter(Boolean));
+   barra.append(botao);
+   barra.parentElement.append(painel);
+   return {chave,botao,painel};
+  });
+  function selecionar(aba,focar=false){
+   for(const {botao,painel} of paineis){
+    const ativo=botao===aba.botao;
+    botao.classList.toggle("active",ativo);
+    botao.setAttribute("aria-selected",String(ativo));
+    botao.tabIndex=ativo?0:-1;
+    painel.hidden=!ativo;
+   }
+   if(focar)aba.botao.focus();
+  }
+  function sincronizarTipo(){
+   const servico=$("nfTipo").value==="NFSE";
+   for(const aba of paineis){
+    if(aba.chave==="nfe")aba.botao.hidden=servico;
+    if(aba.chave==="tributacao")aba.botao.hidden=!servico;
+    if(aba.botao.hidden&&!aba.painel.hidden)selecionar(paineis[0]);
+   }
+  }
+  for(const aba of paineis)aba.botao.addEventListener("click",()=>selecionar(aba));
+  barra.addEventListener("keydown",event=>{
+   if(!["ArrowRight","ArrowLeft","Home","End"].includes(event.key))return;
+   const visiveis=paineis.filter(aba=>!aba.botao.hidden);
+   const indice=visiveis.findIndex(aba=>aba.botao===event.target);
+   if(indice<0)return;
+   event.preventDefault();
+   const deslocamento=event.key==="ArrowLeft"?-1:1;
+   const proximo=event.key==="Home"?0:event.key==="End"?visiveis.length-1:(indice+deslocamento+visiveis.length)%visiveis.length;
+   selecionar(visiveis[proximo],true);
+  });
+  form.addEventListener("invalid",event=>{
+   const aba=paineis.find(({painel})=>painel.contains(event.target));
+   if(aba&&!aba.botao.hidden&&aba.painel.hidden)selecionar(aba);
+   if(cadastro.contains(event.target))cadastro.open=true;
+  },true);
+  $("nfTipo").addEventListener("change",sincronizarTipo);
+  modal.addEventListener("shown.bs.modal",()=>{
+   cadastro.open=false;
+   selecionar(paineis[0]);
+   sincronizarTipo();
+  });
+  selecionar(paineis[0]);
+  sincronizarTipo();
+
+ }
  async function iniciar(){
   const resp=await fetch(API_URL+"/empresas/me",{headers:{Authorization:"Bearer "+tokenNewFloor}});
   if(!resp.ok)return;
@@ -101,6 +200,19 @@
     $("nfObraEnderecoGrupo").hidden=$("nfObraModo").value!=="endereco";
    }
    $("nfObraModo").addEventListener("change",mostrarObra);
+   const usarEndereco=document.createElement("button");
+   usarEndereco.type="button";
+   usarEndereco.className="btn btn-outline-secondary btn-sm mt-3";
+   usarEndereco.textContent="Usar endereço do tomador";
+   usarEndereco.onclick=()=>{
+    $("nfObraModo").value="endereco";
+    for(const [obra,destino] of [["Cep","Cep"],["Rua","Endereco"],["Numero","Numero"],["Bairro","Bairro"],["Complemento","Complemento"]]){
+     $("nfObra"+obra).value=$("nfDest"+destino).value;
+    }
+    $("nfObraMunicipio").value=$("nfDestCodigoMunicipio").value;
+    mostrarObra();
+   };
+   painel.append(usarEndereco);
    $("modalNotaFiscal").addEventListener("shown.bs.modal",()=>{
     let extra={};try{extra=JSON.parse($("nfPayloadExtra").value||"{}");}catch(_){return;}
     camposObra.forEach(([id,key])=>$(id).value=extra[key]??"");
@@ -225,6 +337,9 @@
    }
    json.value=Object.keys(extra).length?JSON.stringify(extra):"";
   },true);
+  const opcoesPortal=$("nfOpcoesPortalNacional");
+  if(opcoesPortal)$("nfTributosNewFloor")?.append(opcoesPortal);
+  organizarNotaEmAbas();
   const botoes=$("acoesDetalheFiscal");
   const colocarEnvio=()=>{
    const nota=window.__newFloorNotaAtual;
