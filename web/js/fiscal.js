@@ -1128,7 +1128,10 @@
   }
 
   async function cancelarNota(id) {
+    const target = document.querySelector("#modalDetalheFiscal.show") || document.body;
     const result = await Swal.fire({
+      target,
+      focusConfirm: false,
       icon: "warning",
       title: "Cancelar documento fiscal?",
       text: "Informe uma justificativa entre 15 e 255 caracteres.",
@@ -1152,6 +1155,8 @@
     const dados = { justificativa: result.value };
     if (atual.portalNacional) {
       const motivo = await Swal.fire({
+        target,
+        focusConfirm: false,
         title: "Motivo do cancelamento", input: "select",
         inputOptions: { 1: "Erro na emissão", 2: "Serviço não prestado", 9: "Outros" },
         inputPlaceholder: "Selecione", showCancelButton: true,
