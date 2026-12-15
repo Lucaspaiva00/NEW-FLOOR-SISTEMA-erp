@@ -97,6 +97,8 @@ test('New Floor assina o leiaute de produção sem Focus e preserva o endereço 
    percentual_total_tributos_estaduais:0,percentual_total_tributos_municipais:4.28,
    cep_obra:'13150000',logradouro_obra:'Rua da Obra',numero_obra:'21',bairro_obra:'Centro',
   };
+  const semObra={...n,payloadExtra:{...n.payloadExtra,cep_obra:undefined,logradouro_obra:undefined,numero_obra:undefined,bairro_obra:undefined}};
+  assert.match(montarDpsProducaoNewFloor(semObra).pendencias.join(" "),/exige dados da obra/);
   const d=montarDpsProducaoNewFloor(n);
   assert.deepEqual(d.pendencias,[]);
   assert.match(d.xml,/<obra><end><CEP>13150000<\/CEP>/);

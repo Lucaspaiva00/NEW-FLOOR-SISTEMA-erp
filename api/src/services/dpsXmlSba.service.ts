@@ -7,6 +7,11 @@ import { verificarCamposDpsSba } from "./dpsNacionalSba.service";
  * NÃO é possível declarar conformidade XSD sem validar contra os arquivos
  * oficiais publicados nessa data (inclusive o grupo IBSCBS).
  */
+// Rejeição E0370 da SEFIN em produção.
+const SERVICOS_COM_OBRA = new Set([
+  "070201", "070202", "070401", "070501", "070502", "070601", "070602",
+  "070701", "070801", "071701", "071901", "141403", "141404",
+]);
 const digits=(v:unknown)=>String(v??"").replace(/\D/g,"");
 const xmlText=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"
@@ -79,6 +84,13 @@ export function montarDpsPreviaSba(nota:any,agora=new Date(),newFloor=false):Dps
   for(const field of ["destinatarioEndereco","destinatarioNumero","destinatarioBairro"]){
     if(!String(nota?.[field]||"").trim())pendencias.push("Informe "+field+" para o endereço do tomador.");
   }
+  const enderecoObra=newFloor?extra.obra:null;
+  const temEnderecoObra=enderecoObra&&Object.values(enderecoObra).some(Boolean);
+  const codigoObra=String(nota?.codigoObra??"").trim();
+  if(newFloor&&SERVICOS_COM_OBRA.has(cTribNac)&&!codigoObra&&!temEnderecoObra)
+    pendencias.push("O código de tributação nacional informado exige dados da obra. Informe o CNO/CEI ou o endereço completo do local da execução.");
+  if(temEnderecoObra&&!codigoObra&&(!/^\d{8}$/.test(enderecoObra.cep)||!enderecoObra.rua||!enderecoObra.numero||!enderecoObra.bairro))
+    pendencias.push("Preencha CEP, logradouro, número e bairro da obra.");
   // O identificador oficial: DPS+município(7)+tipo inscrição(1)
   // +inscrição federal(14)+série(5)+número(15). Tipo 2 = CNPJ.
   const id="DPS"+municipio+"2"+cnpj+serie.padStart(5,"0")+String(numero).padStart(15,"0");
@@ -101,12 +113,7 @@ export function montarDpsPreviaSba(nota:any,agora=new Date(),newFloor=false):Dps
     tag("xLgr",nota.destinatarioEndereco)+tag("nro",nota.destinatarioNumero)+
     opt("xCpl",nota.destinatarioComplemento)+tag("xBairro",nota.destinatarioBairro)+"</end>"+
     (newFloor?opt("fone",digits(nota.destinatarioTelefone)):"")+opt("email",nota.destinatarioEmail);
-  const enderecoObra=newFloor?extra.obra:null;
-  const temEnderecoObra=enderecoObra&&Object.values(enderecoObra).some(Boolean);
-  if(temEnderecoObra&&(!/^\d{8}$/.test(enderecoObra.cep)||!enderecoObra.rua||!enderecoObra.numero||!enderecoObra.bairro)){
-    throw Object.assign(Error("Preencha CEP, logradouro, número e bairro da obra."),{statusCode:422});
-  }
-  const obra=nota.codigoObra?tag("cObra",nota.codigoObra):temEnderecoObra
+  const obra=codigoObra?tag("cObra",codigoObra):temEnderecoObra
     ?"<end>"+tag("CEP",enderecoObra.cep)+tag("xLgr",enderecoObra.rua)+tag("nro",enderecoObra.numero)+
       opt("xCpl",enderecoObra.complemento)+tag("xBairro",enderecoObra.bairro)+"</end>":"";
   const infoCompl=newFloor&&(nota.art||nota.informacoesAdicionais)
