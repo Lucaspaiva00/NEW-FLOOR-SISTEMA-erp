@@ -10,6 +10,7 @@
   const tenant=await resp.json();
   if(Number(tenant.empresaid)!==1||tenant.slug!=="new-floor")return;
   window.__newFloorFiscal=true;
+  window.dispatchEvent(new Event("newfloor-cadastro-certificado"));
   const email=$("nfDestEmail");
   if(email && !$("nfDestEmailAdicional")){
    const div=document.createElement("div");
