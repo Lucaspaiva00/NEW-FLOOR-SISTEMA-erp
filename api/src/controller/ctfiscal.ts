@@ -608,7 +608,20 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
       return;
     }
 
+    const tipoPedido = req.query.tipoNota;
+    const tipoNota = req.empresaId === 2 && req.configuracaoSistema?.perfil === "SBA"
+      && (tipoPedido === "NFE" || tipoPedido === "NFSE") ? tipoPedido : undefined;
+    if (tipoNota === "NFE" && (!proposta.itens.length || proposta.itens.some(item => !item.servico?.dadosMaterial))) {
+      res.status(422).json({ error: "Para preparar NF-e de materiais, vincule cada item da proposta a um material no catálogo. Propostas com serviços e materiais precisam ter o faturamento fiscal separado." });
+      return;
+    }
+    if (tipoNota === "NFSE" && proposta.itens.some(item => item.servico?.dadosMaterial)) {
+      res.status(422).json({ error: "A proposta contém materiais. Escolha NF-e de materiais para venda de mercadorias. Se a proposta também contém serviços, separe o faturamento fiscal." });
+      return;
+    }
+
     const itens = proposta.itens.map((item) => ({
+
       codigo: item.codigo || item.servico?.codigo || `PROP${proposta.numero}`,
       descricao: item.descricao,
       unidade: item.unidade || item.servico?.unidade || "UN",
@@ -623,6 +636,7 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
       propostaId: proposta.propostaid,
       numeroProposta: proposta.numero,
       tipoProposta: proposta.tipoProposta,
+      ...(tipoNota ? { tipoNota } : {}),
       cliente: proposta.cliente,
       itens,
       valorItens: totalItens(itens),

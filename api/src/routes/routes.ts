@@ -246,6 +246,7 @@ routes.get('/fiscal/sba/nfe-externa/:id/:tipo',auth,requireRole(['ADMIN','SUPER_
 // Módulo fiscal
 routes.get("/fiscal/dashboard", auth, fiscal.dashboard);
 routes.get("/fiscal/sba/integracoes/status", auth, integracaoFiscalSba.diagnosticoFiscalSba);
+routes.get("/fiscal/sba/nfe/sefaz-sp/status/:id",auth,requireRole(["ADMIN","SUPER_ADMIN"]),integracaoFiscalSba.conferirSefazSpSba);
 routes.get("/fiscal/newfloor/padroes/:id",auth,requireRole(["ADMIN","SUPER_ADMIN"]),padroesNewFloor.ler);
 routes.put("/fiscal/newfloor/padroes/:id",auth,requireRole(["ADMIN","SUPER_ADMIN"]),padroesNewFloor.salvar);
 routes.get("/fiscal/sba/padroes",auth,requireRole(["ADMIN","SUPER_ADMIN"]),padroesSba.listar);

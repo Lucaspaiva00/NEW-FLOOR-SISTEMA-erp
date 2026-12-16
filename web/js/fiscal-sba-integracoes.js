@@ -9,13 +9,15 @@
     const response = await fetch(API_URL + rota, {
       headers: { Authorization: "Bearer " + token }
     });
-    if (!response.ok) throw new Error("Não foi possível consultar os pré-requisitos fiscais.");
-    return response.json();
+    const dados=await response.json().catch(()=>({}));
+    if (!response.ok) throw new Error(dados.error || "Não foi possível consultar os pré-requisitos fiscais.");
+    return dados;
   };
   async function iniciar() {
     const tenant = await api("/empresas/me");
     if (tenant.slug !== "sba" || tenant.configuracaoSistema?.perfil !== "SBA") return;
     if (document.getElementById("fiscalIntegracoesSba")) return;
+    window.organizarNotaEmAbas?.({compactarMateriais:true});
     document.querySelector('[data-fiscal-tab="logs"]')?.remove();
     const logs=document.getElementById('tabFiscalLogs');if(logs)logs.style.display='none';
     // Adapta somente o modal da SBA: o HTML compartilhado continua intacto
@@ -123,7 +125,7 @@
     section.innerHTML =
       '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">' +
         '<div><h2 class="h5 fw-bold mb-1">Integrações fiscais · SBA</h2>' +
-        '<p class="small text-muted mb-0">NFS-e: Portal Nacional direto. NF-e de materiais: SIEG Emissor.</p></div>' +
+        '<p class="small text-muted mb-0">NFS-e: Portal Nacional direto. NF-e de materiais: rascunho no ERP e importação do XML autorizado.</p></div>' +
         '<button type="button" id="fiscalSbaVerificar" class="btn-secondary-fiscal">Atualizar situação</button>' +
       '</div>' +
       '<div id="fiscalSbaSituacao" class="small" role="status" aria-live="polite">Consultando pré-requisitos…</div>' +
@@ -158,7 +160,10 @@
             const faltam = Object.entries(e.dados).filter(([k,v]) => !v && nomes[k]).map(([k]) => nomes[k]);
             return '<p class="mb-1"><strong>' + esc(e.razaoSocial) + ' · CNPJ final ' + esc(e.identificacaoCnpj) + '</strong> — ' +
               (faltam.length ? '<span class="text-warning">Pendências: ' + esc(faltam.join(", ")) + '</span>' :
-                '<span class="text-success">Cadastro preenchido. NFS-e em produção disponível mediante validação de cada nota.</span>') + '</p>';
+                '<span class="text-success">Cadastro preenchido. NFS-e em produção disponível mediante validação de cada nota.</span>') +
+              (["ADMIN","SUPER_ADMIN"].includes(usuario?.usuario?.role) && e.dados.certificadoA1
+                ? ' <button type="button" class="btn btn-sm btn-outline-secondary" data-consultar-sefaz="'+esc(e.id)+'">Testar SEFAZ-SP</button>'
+                : '') + '</p>';
           }).join("");
         }
       } catch (erro) {
@@ -168,6 +173,19 @@
       }
     }
     section.querySelector("#fiscalSbaVerificar")?.addEventListener("click", verificar);
+    section.addEventListener("click", async event=>{
+      const botao=event.target.closest("[data-consultar-sefaz]");
+      if(!botao)return;
+      botao.disabled=true;
+      try{
+        const consulta=await api("/fiscal/sba/nfe/sefaz-sp/status/"+encodeURIComponent(botao.dataset.consultarSefaz));
+        await Swal.fire({icon:consulta.disponivel?"success":"info",title:"SEFAZ-SP · Homologação",text:consulta.mensagem});
+      }catch(erro){
+        await Swal.fire({icon:"error",title:"Consulta não concluída",text:erro.message});
+      }finally{
+        botao.disabled=false;
+      }
+    });
     await verificar();
   }
   iniciar().catch(erro => console.warn("Integrações SBA não puderam ser carregadas:", erro.message));

@@ -19,7 +19,7 @@
     '<label class="col-12 col-sm-6 text-start mb-2"><span class="fw-semibold">' + label +
     '</span><input id="'+id+'" type="'+type+'" '+extra+' value="'+esc(value)+
     '" class="form-control mt-1"></label>';
-  function formContent(p) {
+  function formContent(p, sba) {
     const plan = p.planoRecebimento && typeof p.planoRecebimento === "object" ? p.planoRecebimento : {};
     const valor = Number(p.subtotal||0)+Number(p.frete||0);
     return '<div class="text-start"><p>Proposta <strong>'+esc(p.numero)+'</strong> · '+
@@ -27,7 +27,9 @@
       '<label class="d-block fw-semibold mb-2">Onde a nota foi emitida?</label>'+
       '<select id="feOrigem" class="form-select mb-3">' +
       '<option value="EXTERNA" selected>Já emitida fora do ERP (Portal Nacional/outro sistema)</option>'+
-      '<option value="ERP">Emitir pelo módulo Fiscal do ERP</option></select>'+
+      (sba
+        ? '<option value="NFSE">Nota de serviço (NFS-e)</option><option value="NFE">Nota de materiais (NF-e)</option>'
+        : '<option value="ERP">Emitir pelo módulo Fiscal do ERP</option>')+'</select>'+
       '<div id="feCampos"><p class="small text-muted mb-3">Confirmando, a proposta vai para Faturadas e o financeiro criará as parcelas como contas a receber. <strong>Nenhuma nota será emitida pelo ERP.</strong></p>'+
       '<div class="row g-2">'+
       field("feReferencia","Número / referência da nota externa (opcional)","text",plan.referenciaFiscalExterna||'','maxlength="120"')+
@@ -55,9 +57,10 @@
         await Swal.fire({icon:"info",title:"Proposta já faturada",text:"Consulte as contas a receber e o documento fiscal antes de repetir o faturamento."});
         return false;
       }
+      const sba=window.__configuracaoSistema?.perfil==="SBA";
       const r = await Swal.fire({
         title:"Registrar faturamento",
-        html:formContent(p),
+        html:formContent(p,sba),
         width:"720px",
         showCancelButton:true,
         confirmButtonText:"Confirmar faturamento",
@@ -67,10 +70,14 @@
           const el = x => Swal.getPopup().querySelector("#"+x);
           el("feFrequencia").value=(p.planoRecebimento?.frequencia||"MENSAL");
           const toggle=() => {
-            const isErp=el("feOrigem").value==="ERP";
+            const isErp=el("feOrigem").value!=="EXTERNA";
             el("feCampos").classList.toggle("d-none",isErp);
             el("feInfoErp").classList.toggle("d-none",!isErp);
-            Swal.getConfirmButton().textContent=isErp?"Abrir módulo Fiscal":"Confirmar faturamento externo";
+            const material=el("feOrigem").value==="NFE";
+            el("feInfoErp").textContent=material
+              ?"O ERP abre o rascunho da NF-e de materiais. A autorização pela SEFAZ-SP ainda não está habilitada."
+              :"O sistema abrirá o Fiscal para emitir a nota. A proposta só ficará faturada pelo ERP após autorização.";
+            Swal.getConfirmButton().textContent=material?"Preparar NF-e":isErp?"Abrir módulo Fiscal":"Confirmar faturamento externo";
             el("feIntervalo").disabled=el("feFrequencia").value==="MENSAL";
           };
           el("feOrigem").addEventListener("change",toggle);
@@ -79,7 +86,7 @@
         },
         preConfirm:() => {
           const el=x=>Swal.getPopup().querySelector("#"+x);
-          if(el("feOrigem").value==="ERP")return {origem:"ERP"};
+          if(el("feOrigem").value!=="EXTERNA")return {origem:"ERP",tipoNota:sba?el("feOrigem").value:null};
           const parcelas=Number(el("feParcelas").value);
           const vencimento=el("feVencimento").value;
           const data=el("feEmissao").value;
@@ -108,7 +115,9 @@
       });
       if(!r.isConfirmed)return false;
       if(r.value.origem==="ERP"){
-        window.location.assign("fiscal.html?propostaId="+Number(id));
+        const params=new URLSearchParams({propostaId:String(Number(id))});
+        if(r.value.tipoNota)params.set("tipoNota",r.value.tipoNota);
+        window.location.assign("fiscal.html?"+params);
         return false;
       }
       const confirmado=await request("/propostas/"+Number(id)+"/faturamento-externo",{

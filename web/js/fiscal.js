@@ -576,6 +576,7 @@
     aplicarPadroesEmpresa({ preservarItens: true });
     calcularTotais();
     atualizarCamposPortalNacional();
+    $("nfTipo").dispatchEvent(new Event("fiscal-tipo-atualizado"));
   }
 
   function adicionarItem(item = {}) {
@@ -622,6 +623,7 @@
       </div>`;
 
     $("listaItensFiscal").appendChild(card);
+    $("listaItensFiscal").dispatchEvent(new Event("fiscal-item-adicionado"));
     aplicarPadraoItem(card);
     card.querySelectorAll(".item-calculo").forEach((el) => el.addEventListener("input", () => {
       const q = numero(card.querySelector('[data-field="quantidade"]').value, 0);
@@ -753,19 +755,20 @@
     modalNota.show();
   }
 
-  async function importarProposta() {
+  async function importarProposta(tipoEscolhido) {
     const id = Number($("nfPropostaNumero").value.trim());
     if (!id) {
       Swal.fire({ icon: "warning", title: "Informe o ID da proposta" });
       return;
     }
     try {
-      const p = await api(`/fiscal/propostas/${id}/importar`);
+      const tipo = ["NFE", "NFSE"].includes(tipoEscolhido) ? "?tipoNota=" + tipoEscolhido : "";
+      const p = await api(`/fiscal/propostas/${id}/importar${tipo}`);
       $("nfPropostaId").value = p.propostaId;
       $("nfPropostaNumero").value = p.propostaId;
       $("nfCliente").value = String(p.cliente.clienteid);
       preencherDestinatario(p.cliente);
-      $("nfTipo").value = p.tipoProposta === "PRODUTOS" ? "NFE" : "NFSE";
+      $("nfTipo").value = p.tipoNota || (p.tipoProposta === "PRODUTOS" ? "NFE" : "NFSE");
       $("nfValorFrete").value = numero(p.frete).toFixed(2);
       if (p.observacoes) $("nfInformacoesAdicionais").value = p.observacoes;
       $("listaItensFiscal").innerHTML = "";
@@ -778,6 +781,7 @@
       calcularTotais();
       Swal.fire({ icon: "success", title: `Proposta ${p.numeroProposta} importada`, timer: 1400, showConfirmButton: false });
     } catch (error) {
+      if (["NFE", "NFSE"].includes(tipoEscolhido)) modalNota.hide();
       mostrarErro(error, "Não foi possível importar a proposta");
     }
   }
@@ -1363,7 +1367,7 @@
     // já abre a nota nova pré-preenchida com essa proposta.
     abrirNovaNota();
     $("nfPropostaNumero").value = propostaId;
-    importarProposta();
+    importarProposta(params.get("tipoNota"));
 
     // Limpa o parâmetro da URL pra não reimportar de novo se a página
     // for recarregada (F5) depois.

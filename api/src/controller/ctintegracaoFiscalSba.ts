@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import prisma from "../prisma";
+import {consultarStatusNfeSba} from "../services/statusNfeSba.service";
 
 /**
  * Checagem somente leitura, exclusiva da SBA. Não usa token Focus e não
@@ -53,5 +54,33 @@ export const diagnosticoFiscalSba = async (req: Request, res: Response): Promise
   } catch (e) {
     console.error("Diagnóstico SBA:", e);
     res.status(500).json({ error: "Não foi possível verificar os pré-requisitos fiscais da SBA." });
+  }
+};
+
+export const conferirSefazSpSba = async (req: Request, res: Response): Promise<void> => {
+  if (req.empresaId !== 2 || req.configuracaoSistema?.perfil !== 'SBA') {
+    res.status(403).json({error: 'Consulta disponível somente na SBA.'});
+    return;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    res.status(400).json({error: 'Emissora inválida.'});
+    return;
+  }
+  try {
+    const emissora = await prisma.empresaFiscal.findFirst({
+      where: {empresafiscalid: id, empresaId: 2, ativo: true, empresa: {slug: 'sba', ativo: true}},
+    });
+    if (!emissora) {
+      res.status(404).json({error: 'Emissora ativa não encontrada na SBA.'});
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await consultarStatusNfeSba(emissora));
+  } catch (erro: any) {
+    const status = [403, 422, 502].includes(erro?.statusCode) ? erro.statusCode : 502;
+    res.status(status).json({error: status === 502 && !erro?.statusCode
+      ? 'Não foi possível consultar a SEFAZ-SP em homologação.'
+      : erro.message});
   }
 };
