@@ -751,17 +751,21 @@ export async function gerarHtmlProposta({
     return gerarHtmlQap(proposta, cliente, itens, await resolverImagemSrc(logo, caminhoAssetPublico("assets", "logo-qap.jpg")));
   }
   if (usarModeloPdfSba(proposta.empresa)) return gerarHtmlSba(proposta, cliente, itens);
-  const corPrimaria = template?.corPrimaria || "#111827";
-
-  const corSecundaria = template?.corSecundaria || "#f3f4f6";
-
+  const empresa = proposta.empresa;
+  const paivaTech = proposta.empresaId === 3 && empresa?.slug === "ceo";
+  const marca = paivaTech ? "Paiva Tech" : "NEW FLOOR";
+  const cabecalho = paivaTech ? marca : (template?.cabecalho || "NEW FLOOR PISOS E REVESTIMENTOS");
+  const rodape = paivaTech
+    ? "Paiva Tech · Proposta comercial"
+    : (template?.rodape || "Documento gerado automaticamente pelo sistema.");
+  const corPrimaria = paivaTech ? (empresa.corPrimaria || "#1e3a5f") : (template?.corPrimaria || "#111827");
+  const corSecundaria = paivaTech ? (empresa.corSecundaria || "#edf3fa") : (template?.corSecundaria || "#f3f4f6");
   const exibirLogo = template?.exibirLogo !== false;
 
   const [logoSrc, clienteLogoSrc] = await Promise.all([
     exibirLogo
-      ? resolverImagemSrc(template?.logo, LOGO_PADRAO)
+      ? (paivaTech ? resolverImagemSrc(empresa.logo) : resolverImagemSrc(template?.logo, LOGO_PADRAO))
       : Promise.resolve(null),
-
     cliente?.logo ? resolverImagemSrc(cliente.logo) : Promise.resolve(null),
   ]);
 
@@ -1283,7 +1287,7 @@ ${
 <img
 src="${logoSrc}"
 class="logo"
-alt="NEW FLOOR"
+alt="${marca}"
 />
 `
     : ""
@@ -1292,11 +1296,11 @@ alt="NEW FLOOR"
 <div class="empresa-text">
 
 <h2>
-${template?.cabecalho || "NEW FLOOR PISOS E REVESTIMENTOS"}
+${cabecalho}
 </h2>
 
 <p>
-${template?.textoApresentacao ? `<p>${template.textoApresentacao}</p>` : ""}
+${template?.textoApresentacao && !(paivaTech && /new[\s-]*floor/i.test(template.textoApresentacao)) ? `<p>${template.textoApresentacao}</p>` : ""}
 </p>
 
 <p>
@@ -1583,7 +1587,7 @@ ${formatarDescricaoComercial(resolverTextoObservacao(proposta, template)) || "-"
 <div class="assinaturas">
 
 <div class="assinatura">
-NEW FLOOR
+${marca}
 </div>
 
 <div class="assinatura">
@@ -1594,7 +1598,7 @@ ${nomeCliente(cliente)}
 
 <div class="footer">
 
-${template?.rodape || "Documento gerado automaticamente pelo sistema."}
+${rodape}
 
 </div>
 

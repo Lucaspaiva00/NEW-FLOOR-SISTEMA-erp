@@ -385,7 +385,8 @@ function aplicarPerfilEmpresa(c) {
    menu.querySelector('a[href="vendedores.html"]')?.after(link);
   }
  }
- const somentePropostasJose=Number(window.__empresaAtual?.empresaid)===5&&window.__empresaAtual?.slug==='construarty';
+ const {empresaid,slug}=window.__empresaAtual||{};
+ const somentePropostas=(Number(empresaid)===5&&slug==='construarty')||(Number(empresaid)===3&&slug==='ceo');
  for(const [pagina,nome] of [['fornecedores','Fornecedores'],['compras','Compras']]){
   if(menu&&!menu.querySelector(`a[href="${pagina}.html"]`)){const link=document.createElement('a');link.href=pagina+'.html';link.textContent=nome;menu.querySelector('a[href="clientes.html"]')?.after(link);}
   MENU_ICONS[pagina]=MENU_ICONS.empresas;
@@ -414,11 +415,11 @@ function aplicarPerfilEmpresa(c) {
  const script=document.createElement("script");script.id="subjectTabsScript";script.src="js/modal-tabs.js?v=20261106-servicos";document.body.append(script);
  }
  const link=document.querySelector('.menu a[href="servicos.html"]');
- if(link){const material=document.createElement("a");material.href="materiais.html";material.textContent="Materiais";if(!menu?.querySelector('a[href="materiais.html"]'))link.after(material);if(somentePropostasJose)link.remove();else{link.href="orcamentos.html";link.textContent="Orçamentos";}}
+ if(link){const material=document.createElement("a");material.href="materiais.html";material.textContent="Materiais";if(!menu?.querySelector('a[href="materiais.html"]'))link.after(material);if(somentePropostas)link.remove();else{link.href="orcamentos.html";link.textContent="Orçamentos";}}
  prepararItensMenu();
- if(!somentePropostasJose&&location.pathname.endsWith("/servicos.html")) location.replace("orcamentos.html");
+ if(!somentePropostas&&location.pathname.endsWith("/servicos.html")) location.replace("orcamentos.html");
  }
- if(somentePropostasJose){
+ if(somentePropostas){
   menu?.querySelectorAll('a[href="orcamentos.html"],a[href="servicos.html"]').forEach(link=>link.remove());
   if(['/orcamentos.html','/servicos.html'].some(p=>location.pathname.endsWith(p))){location.replace("propostas.html");return;}
  }

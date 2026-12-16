@@ -32,3 +32,25 @@ test("orçamento SBA mantém cabeçalho, numeração, observações e tabela exc
   assert.match(html,/SERVICO\/MATERIAIS/);
   assert.doesNotMatch(html,/NEW FLOOR PISOS E REVESTIMENTOS/);
 });
+
+test("PDF da Paiva Tech usa sua identidade e descarta a marca herdada do modelo", async () => {
+  const html = await gerarHtmlProposta({
+    proposta: {
+      empresaId: 3,
+      empresa: {slug: "ceo", nome: "Paiva Tech"},
+      numero: "42",
+      createdAt: "2026-12-16T12:00:00.000Z",
+    },
+    cliente: {razaoSocial: "Cliente de teste"},
+    itens: [],
+    template: {
+      cabecalho: "NEW FLOOR PISOS E REVESTIMENTOS",
+      textoApresentacao: "Equipe New Floor",
+      rodape: "NEW FLOOR",
+      logo: "data:image/png;base64,TkVXIEZMT09S",
+    },
+  });
+  assert.match(html, /<h2>\s*Paiva Tech\s*<\/h2>/);
+  assert.match(html, /Paiva Tech · Proposta comercial/);
+  assert.doesNotMatch(html, /NEW FLOOR|TkVXIEZMT09S/i);
+});
