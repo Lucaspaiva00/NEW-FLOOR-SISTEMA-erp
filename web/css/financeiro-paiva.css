@@ -258,3 +258,20 @@
 .financeiro-paiva .dre-table :is(td, th) { padding-block: 8px; }
 .financeiro-paiva .dre-table :is(td, th):nth-child(2) { background-color: #f5f8fd; font-weight: 700; }
 .financeiro-paiva .dre-table tbody tr:last-child :nth-child(2) { background-color: #e0edfa; }
+
+.financeiro-paiva .paiva-fin-nav:not([hidden]) { display: inline-flex; flex-wrap: wrap; margin-bottom: 16px; }
+.financeiro-paiva .paiva-fin-nav button { min-height: 40px; }
+.financeiro-paiva[data-area-fin] > .lancamentos-card #tabsFinanceiro { display: none; }
+.financeiro-paiva:is([data-area-fin="resultado"], [data-area-fin="conciliacao"]) > .lancamentos-card,
+.financeiro-paiva:not([data-area-fin="resultado"])[data-area-fin] > :is(.kpi-grid, .financeiro-grid-top) { display: none; }
+.financeiro-paiva .paiva-conciliacao h2 { font-size: 1.2rem; font-weight: 750; }
+.financeiro-paiva .paiva-conciliacao-filtros,
+.financeiro-paiva #concImportar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.financeiro-paiva .paiva-conciliacao-filtros { margin-bottom: 16px; }
+.financeiro-paiva .paiva-conciliacao-filtros label { font-size: .82rem; font-weight: 650; }
+.financeiro-paiva .paiva-conciliacao td { padding-block: 12px; }
+.financeiro-paiva .paiva-conciliacao td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.financeiro-paiva .paiva-conciliacao td form { display: flex; gap: 8px; }
+.financeiro-paiva .paiva-conciliacao td select { min-width: 160px; max-width: 360px; }
+.financeiro-paiva #concResumo { font-weight: 650; margin-bottom: 12px; }
+.financeiro-paiva #concErp { margin-top: 12px; }

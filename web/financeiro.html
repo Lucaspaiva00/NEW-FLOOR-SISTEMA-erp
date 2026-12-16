@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="css/financeiro.css">
   <link rel="stylesheet" href="css/financeiro-qap.css?v=20261201-organizacao">
   <link rel="stylesheet" href="css/menu-mobile.css">
-  <link rel="stylesheet" href="css/financeiro-paiva.css?v=3">
+  <link rel="stylesheet" href="css/financeiro-paiva.css?v=4">
 <link rel="stylesheet" href="css/modais.css?v=20261105-global">
 </head>
 <body>
@@ -53,6 +53,34 @@
           <button class="btn btn-dark" id="btnNovaEntrada">+ Conta a receber</button>
         </div>
       </header>
+
+      <nav class="segmented-tabs paiva-fin-nav" id="paivaFinanceiroNav" aria-label="Área financeira" hidden>
+        <button type="button" data-area-fin="resultado" aria-pressed="true" class="active">Resultado mensal</button>
+        <button type="button" data-area-fin="SAIDA" aria-pressed="false">A pagar</button>
+        <button type="button" data-area-fin="ENTRADA" aria-pressed="false">A receber</button>
+        <button type="button" data-area-fin="conciliacao" aria-pressed="false">Conciliação bancária</button>
+      </nav>
+      <section class="finance-card paiva-conciliacao" id="paivaConciliacao" hidden>
+        <h2>Conciliação bancária</h2>
+        <p>Importe o OFX do banco e vincule os movimentos às baixas ou aos estornos registrados no ERP.</p>
+        <div class="paiva-conciliacao-filtros">
+          <label>Conta bancária <select class="form-select" id="concConta"></select></label>
+          <label>Mês <input type="month" class="form-control" id="concMes"></label>
+          <form id="concImportar">
+            <label>Extrato da conta (.ofx) <input type="file" class="form-control" id="concArquivo" accept=".ofx" required></label>
+            <button type="submit" class="btn btn-dark">Importar extrato</button>
+          </form>
+        </div>
+        <p id="concMensagem" role="status"></p>
+        <div id="concResumo"></div>
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Data</th><th>Movimento do banco</th><th>Valor</th><th>Conciliação com o ERP</th></tr></thead>
+            <tbody id="concLinhas"></tbody>
+          </table>
+        </div>
+        <details id="concErp"><summary>Movimentos do ERP sem conciliação</summary><ul id="concErpLista"></ul></details>
+      </section>
 
       <section id="paivaDre" class="paiva-dre" hidden>
         <div class="dre-toolbar">
@@ -265,7 +293,8 @@
     <script defer src="js/santander-atalhos.js?v=20261130-vinculos"></script>
   <script src="js/relatorio-financeiro-qap.js?v=20261201"></script>
   <script src="js/financeiro-layout-qap.js?v=20261202-aprovacao"></script>
-  <script src="js/financeiro-paiva.js?v=3"></script>
+  <script src="js/conciliacao-paiva.js?v=1"></script>
+  <script src="js/financeiro-paiva.js?v=4"></script>
   <script src="js/sidebar.js?v=20261202-qap-vendas"></script>
   <script src="js/menu-mobile.js"></script>
   <script src="js/financeiro.js?v=20261216-dre"></script>

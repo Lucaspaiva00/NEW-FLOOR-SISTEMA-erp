@@ -36,6 +36,7 @@ import * as padroesSba from "../controller/ctpadroesFiscaisSba";
 import * as nfseNacionalSba from "../controller/ctnfseNacionalSba";
 import * as notasRecebidas from "../controller/ctnotasRecebidas";
 import * as financeiro from "../controller/ctfinanceiro";
+import * as conciliacaoPaiva from "../controller/ctconciliacaoPaiva";
 import * as empresa from "../controller/ctempresa";
 import * as colunaKanban from "../controller/ctcolunakanban";
 import * as arquivoFiscal from "../controller/ctarquivoFiscal";
@@ -321,6 +322,10 @@ routes.route("/financeiro/lancamentos/:id")
   .get(auth, financeiro.buscar)
   .put(auth, financeiro.atualizar)
   .delete(auth, financeiro.excluir);
+routes.get("/financeiro/conciliacao/:contaId", auth, conciliacaoPaiva.listar);
+routes.post("/financeiro/conciliacao/:contaId", auth, conciliacaoPaiva.importar);
+routes.patch("/financeiro/conciliacao/:contaId/:id", auth, conciliacaoPaiva.confirmar);
+routes.delete("/financeiro/conciliacao/:contaId/:id", auth, conciliacaoPaiva.desfazer);
 routes.get("/financeiro/dre", auth, financeiro.dre);
 routes.patch("/financeiro/dre/:id/classificacao", auth, financeiro.classificarDre);
 routes.post("/financeiro/lancamentos/:id/baixar", auth, financeiro.baixar);

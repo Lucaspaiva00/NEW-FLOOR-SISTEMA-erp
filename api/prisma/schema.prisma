@@ -8,6 +8,7 @@ datasource db {
 }
 
 model Empresa {
+  movimentosExtrato MovimentoExtrato[]
   contasEmailUsuario EmailUsuario[]
   sequenciaCompras Int @default(0)
   compras Compra[]
@@ -652,6 +653,7 @@ enum StatusNotaFiscal {
 
 
 model ContaFinanceira {
+  movimentosExtrato MovimentoExtrato[]
   contafinanceiraid Int                    @id @default(autoincrement())
   empresaId         Int
   empresa           Empresa                @relation(fields: [empresaId], references: [empresaid])
@@ -756,6 +758,7 @@ enum TipoContaFinanceira {
 }
 
 model PagamentoFinanceiro {
+  movimentosExtrato MovimentoExtrato[]
  pagamentofinanceiroid Int @id @default(autoincrement())
  empresaId Int
  lancamentoId Int
@@ -961,4 +964,25 @@ model EmailUsuario {
   usuario Usuario @relation(fields: [usuarioId], references: [usuarioid], onDelete: Cascade)
   empresa Empresa @relation(fields: [empresaId], references: [empresaid], onDelete: Cascade)
   @@index([empresaId])
+}
+
+model MovimentoExtrato {
+  movimentosextratoid Int @id @default(autoincrement())
+  empresaId Int
+  contaId Int
+  fitId String
+  data String
+  valorCentavos BigInt
+  descricao String
+  pagamentoId Int?
+  evento String?
+  conciliadoEm DateTime?
+  conciliadoPor Int?
+  empresa Empresa @relation(fields: [empresaId], references: [empresaid], onDelete: NoAction, onUpdate: NoAction)
+  conta ContaFinanceira @relation(fields: [contaId], references: [contafinanceiraid], onDelete: NoAction, onUpdate: NoAction)
+  pagamento PagamentoFinanceiro? @relation(fields: [pagamentoId], references: [pagamentofinanceiroid], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([empresaId, contaId, fitId])
+  @@unique([pagamentoId, evento])
+  @@index([empresaId, contaId, data])
 }

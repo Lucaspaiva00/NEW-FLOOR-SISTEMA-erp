@@ -154,4 +154,24 @@ export async function garantirSchemaFinanceiro() {
  await exec(`ALTER TABLE "LancamentoFinanceiro" ADD COLUMN IF NOT EXISTS "compraId" INTEGER REFERENCES "Compra"("compraid") ON DELETE RESTRICT;`);
  await exec(`CREATE INDEX IF NOT EXISTS "LancamentoFinanceiro_compraId_idx" ON "LancamentoFinanceiro"("compraId");`);
 
+ await exec(`CREATE TABLE IF NOT EXISTS "MovimentoExtrato" (
+  "movimentosextratoid" SERIAL PRIMARY KEY,
+  "empresaId" INTEGER NOT NULL,
+  "contaId" INTEGER NOT NULL,
+  "fitId" TEXT NOT NULL,
+  "data" TEXT NOT NULL,
+  "valorCentavos" BIGINT NOT NULL,
+  "descricao" TEXT NOT NULL,
+  "pagamentoId" INTEGER,
+  "evento" TEXT,
+  "conciliadoEm" TIMESTAMP(3),
+  "conciliadoPor" INTEGER,
+  FOREIGN KEY ("empresaId") REFERENCES "Empresa"("empresaid"),
+  FOREIGN KEY ("contaId") REFERENCES "ContaFinanceira"("contafinanceiraid"),
+  FOREIGN KEY ("pagamentoId") REFERENCES "PagamentoFinanceiro"("pagamentofinanceiroid") ON DELETE RESTRICT
+);`);
+ await exec(`CREATE UNIQUE INDEX IF NOT EXISTS "MovimentoExtrato_empresaId_contaId_fitId_key" ON "MovimentoExtrato"("empresaId", "contaId", "fitId");`);
+ await exec(`CREATE UNIQUE INDEX IF NOT EXISTS "MovimentoExtrato_pagamentoId_evento_key" ON "MovimentoExtrato"("pagamentoId", "evento");`);
+ await exec(`CREATE INDEX IF NOT EXISTS "MovimentoExtrato_empresaId_contaId_data_idx" ON "MovimentoExtrato"("empresaId", "contaId", "data");`);
+
 }

@@ -10,6 +10,7 @@
     painel.querySelector(".lancamentos-head p").remove();
     painel.querySelector(".financeiro-table th:nth-child(5)").textContent = "Saldo em aberto";
     iniciarDre(painel);
+    iniciarConciliacaoPaiva(painel);
   }
 
   window.addEventListener("configuracao-sistema", aplicarVisualPaiva);
