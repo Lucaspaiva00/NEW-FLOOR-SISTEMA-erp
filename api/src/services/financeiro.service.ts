@@ -41,7 +41,16 @@ export async function garantirCategoriasPadrao(empresaId: number) {
     ["Despesas operacionais", "SAIDA", "Despesas gerais da operação", "#ffc107"],
   ] as const;
 
-  for (const [nome, tipo, descricao, cor] of padroes) {
+  const paiva = empresaId === 3 && await prisma.empresa.findFirst({
+    where: { empresaid: 3, slug: "ceo" }, select: { empresaid: true },
+  });
+  const categoriasPaiva = [
+    ["Custos dos projetos", "SAIDA", "Gastos diretamente ligados aos projetos", "#fd7e14"],
+    ["Gastos pessoais e retiradas", "SAIDA", "Saídas pessoais pagas pela empresa", "#6f42c1"],
+    ["Aportes e empréstimos", "ENTRADA", "Entradas financeiras fora do faturamento", "#0d6efd"],
+    ["Amortizações e transferências", "SAIDA", "Saídas que não integram o resultado operacional", "#6c757d"],
+  ] as const;
+  for (const [nome, tipo, descricao, cor] of paiva ? [...padroes, ...categoriasPaiva] : padroes) {
     await prisma.categoriaFinanceira.upsert({
       where: { empresaId_nome_tipo: { empresaId, nome, tipo } },
       update: {},

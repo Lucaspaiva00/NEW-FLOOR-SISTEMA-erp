@@ -321,6 +321,8 @@ routes.route("/financeiro/lancamentos/:id")
   .get(auth, financeiro.buscar)
   .put(auth, financeiro.atualizar)
   .delete(auth, financeiro.excluir);
+routes.get("/financeiro/dre", auth, financeiro.dre);
+routes.patch("/financeiro/dre/:id/classificacao", auth, financeiro.classificarDre);
 routes.post("/financeiro/lancamentos/:id/baixar", auth, financeiro.baixar);
 routes.post("/financeiro/lancamentos/:id/reabrir", auth, financeiro.reabrir);
 routes.post("/financeiro/lancamentos/:id/cancelar", auth, financeiro.cancelar);

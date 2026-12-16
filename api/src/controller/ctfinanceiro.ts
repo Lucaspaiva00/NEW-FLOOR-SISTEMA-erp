@@ -416,3 +416,116 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
     res.status(500).json({ error: "Erro ao importar proposta para o financeiro" });
   }
 };
+
+const categoriasDre = {
+  receita: { nome: "Outras receitas", tipo: "ENTRADA" },
+  financeiro: { nome: "Aportes e empréstimos", tipo: "ENTRADA" },
+  custos: { nome: "Custos dos projetos", tipo: "SAIDA" },
+  despesas: { nome: "Despesas operacionais", tipo: "SAIDA" },
+  impostos: { nome: "Impostos e taxas", tipo: "SAIDA" },
+  pessoal: { nome: "Gastos pessoais e retiradas", tipo: "SAIDA" },
+  saidaFinanceira: { nome: "Amortizações e transferências", tipo: "SAIDA" },
+} as const;
+
+async function acessoDre(req: Request) {
+  return req.empresaId === 3 && Boolean(await prisma.empresa.findFirst({
+    where: { empresaid: 3, slug: "ceo" }, select: { empresaid: true },
+  }));
+}
+
+export const dre = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!await acessoDre(req)) { res.sendStatus(404); return; }
+    const mes = req.query.mes;
+    if (typeof mes !== "string" || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes)) {
+      res.status(400).json({ error: "Selecione um mês válido." });
+      return;
+    }
+
+    const [ano, numeroMes] = mes.split("-").map(Number);
+    const mesAnterior = new Date(Date.UTC(ano, numeroMes - 2, 1)).toISOString().slice(0, 7);
+    // A janela cobre datas de competência em UTC e baixas no fuso de São Paulo.
+    const inicio = new Date(Date.UTC(ano, numeroMes - 2, 1));
+    const fim = new Date(Date.UTC(ano, numeroMes, 1, 4));
+    const periodo = { gte: inicio, lt: fim };
+    const empresaId = req.empresaId as number;
+    const [lancamentos, pagamentos] = await Promise.all([
+      prisma.lancamentoFinanceiro.findMany({
+        where: { empresaId, status: { not: "CANCELADO" }, dataCompetencia: periodo },
+        select: { lancamentofinanceiroid: true, descricao: true, tipo: true, valor: true,
+          dataCompetencia: true, origem: true, categoria: { select: { nome: true } } },
+        orderBy: [{ dataCompetencia: "desc" }, { lancamentofinanceiroid: "desc" }],
+      }),
+      prisma.pagamentoFinanceiro.findMany({
+        where: { empresaId, OR: [{ dataPagamento: periodo }, { estornadoEm: periodo }] },
+        select: { valor: true, dataPagamento: true, estornadoEm: true,
+          lancamento: { select: { tipo: true, categoria: { select: { nome: true } } } } },
+      }),
+    ]);
+
+    const caixa = { recebido: 0, pago: 0, pessoal: 0 };
+    for (const pagamento of pagamentos) {
+      for (const movimento of eventos([pagamento])) {
+        if (dataLocal(movimento.data).slice(0, 7) !== mes) continue;
+        const valor = Math.sign(movimento.valor) * centavos(Math.abs(movimento.valor));
+        if (movimento.tipo === "ENTRADA") caixa.recebido += valor;
+        else {
+          caixa.pago += valor;
+          if (pagamento.lancamento.categoria?.nome === categoriasDre.pessoal.nome) caixa.pessoal += valor;
+        }
+      }
+    }
+
+    res.json({
+      mesAnterior, caixa,
+      lancamentos: lancamentos.map(lancamento => ({
+        id: lancamento.lancamentofinanceiroid,
+        descricao: lancamento.descricao,
+        tipo: lancamento.tipo,
+        valor: centavos(lancamento.valor),
+        data: vencimentoDia(lancamento.dataCompetencia),
+        categoria: lancamento.categoria?.nome,
+        classificavel: lancamento.tipo === "SAIDA" || lancamento.origem === "MANUAL",
+      })).filter(lancamento => [mes, mesAnterior].includes(lancamento.data.slice(0, 7))),
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Não foi possível carregar o resultado do mês." });
+  }
+};
+
+export const classificarDre = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!await acessoDre(req)) { res.sendStatus(404); return; }
+    const id = idParam(req.params.id);
+    const grupo = req.body?.grupo;
+    if (!Number.isSafeInteger(id) || id <= 0 || typeof grupo !== "string" || !Object.prototype.hasOwnProperty.call(categoriasDre, grupo)) {
+      res.status(400).json({ error: "Escolha uma classificação válida." });
+      return;
+    }
+    const empresaId = req.empresaId as number;
+    const { nome, tipo } = categoriasDre[grupo as keyof typeof categoriasDre];
+    const alterado = await prisma.$transaction(async tx => {
+      const where = {
+        lancamentofinanceiroid: id, empresaId, tipo, status: { not: "CANCELADO" as const },
+        ...(tipo === "ENTRADA" ? { origem: "MANUAL" as const } : {}),
+      };
+      const lancamento = await tx.lancamentoFinanceiro.findFirst({ where, select: { lancamentofinanceiroid: true } });
+      if (!lancamento) return false;
+      const categoria = await tx.categoriaFinanceira.upsert({
+        where: { empresaId_nome_tipo: { empresaId, nome, tipo } },
+        update: { ativo: true },
+        create: { empresaId, nome, tipo },
+      });
+      const resultado = await tx.lancamentoFinanceiro.updateMany({
+        where, data: { categoriaFinanceiraId: categoria.categoriafinanceiraid },
+      });
+      return resultado.count === 1;
+    });
+    if (!alterado) { res.status(404).json({ error: "Lançamento indisponível para essa classificação." }); return; }
+    res.sendStatus(204);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Não foi possível salvar a classificação. Tente novamente." });
+  }
+};
