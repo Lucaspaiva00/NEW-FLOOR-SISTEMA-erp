@@ -92,6 +92,7 @@ function iniciarDre(painel) {
     if (!dados || salvando) return;
     grupoAberto = grupo;
     origemDetalhe = origem;
+    if (demonstrativo.hidden) mostrarVisao('dre');
     renderDetalhe();
     $('dreDetalheTitulo').focus();
   }
@@ -120,16 +121,21 @@ function iniciarDre(painel) {
     const anterior = totalizar(dados.anterior);
     const quantidade = dados.atual.filter(lancamento => classificar(lancamento) === 'pendente').length;
     const resultado = quantidade ? 'Resultado provisório' : 'Resultado do mês';
+    const totalGasto = atual.custos + atual.despesas + atual.impostos + atual.pendente;
     const margem = atual.receita ? new Intl.NumberFormat('pt-BR', {
       style: 'percent', maximumFractionDigits: 1,
     }).format(atual.resultado / atual.receita) + ' de margem' : '';
     resumo.innerHTML = [
-      indicador(resultado, atual.resultado, margem, true),
       indicador('Faturamento', atual.receita),
-      indicador(grupos.custos, atual.custos),
-      indicador(grupos.despesas, atual.despesas),
+      indicador('Gasto total da empresa', totalGasto),
+      indicador(resultado, atual.resultado, margem, true),
       indicador(grupos.pessoal, atual.pessoal),
     ].join('');
+    $('dreComposicao').innerHTML = ['custos', 'despesas', 'impostos', 'pendente']
+      .filter(grupo => grupo !== 'pendente' || atual.pendente)
+      .map(grupo => `<button type="button" data-dre-grupo="${grupo}">
+        <span>${grupos[grupo]}</span><strong>${dinheiro(atual[grupo])}</strong></button>`).join('');
+    $('dreComposicao').hidden = demonstrativo.hidden;
 
     const colunas = ['receita', 'impostos', 'custos', 'despesas', 'pendente', 'resultado'];
     const linhas = colunas.map(grupo => {
@@ -144,7 +150,7 @@ function iniciarDre(painel) {
           <th scope="col">${dados.mesAnterior.split('-').reverse().join('/')}</th></tr></thead>
         <tbody>${linhas}</tbody></table>
       <div class="d-flex flex-wrap gap-3 mt-3">
-        ${['pessoal', 'financeiro', 'saidaFinanceira'].map(grupo =>
+        ${['pessoal', 'financeiro', 'saidaFinanceira'].filter(grupo => atual[grupo]).map(grupo =>
           `<button type="button" class="btn btn-light btn-sm" data-dre-grupo="${grupo}">
             ${grupos[grupo]} · ${dinheiro(atual[grupo])}</button>`).join('')}
       </div>`;
@@ -157,8 +163,8 @@ function iniciarDre(painel) {
     pendencias.textContent = `Classificar pendências (${quantidade})`;
     pendencias.hidden = !quantidade || demonstrativo.hidden;
     mensagem.textContent = quantidade
-      ? 'As saídas a classificar já foram descontadas provisoriamente do resultado.'
-      : 'Valores da DRE pela competência dos lançamentos. Valores de caixa pela data do pagamento ou estorno.';
+      ? `${quantidade} ${quantidade === 1 ? 'saída a classificar' : 'saídas a classificar'} · ${dinheiro(atual.pendente)} já descontados do resultado.`
+      : '';
     renderDetalhe();
   }
 
@@ -181,7 +187,7 @@ function iniciarDre(painel) {
       if (pedido !== versao) return;
       mensagem.textContent = erro.message;
       dados = undefined;
-      for (const secao of [resumo, demonstrativo, caixa]) secao.replaceChildren();
+      for (const secao of [resumo, demonstrativo, caixa, $('dreComposicao')]) secao.replaceChildren();
       pendencias.hidden = detalhe.hidden = true;
     } finally {
       if (pedido === versao) painelDre.removeAttribute('aria-busy');
@@ -198,6 +204,7 @@ function iniciarDre(painel) {
       botao.classList.toggle('active', ativo);
       botao.setAttribute('aria-pressed', String(ativo));
     }
+    $('dreComposicao').hidden = !exibeDre || !dados;
     if (dados) render();
   }
 
@@ -241,7 +248,7 @@ function iniciarDre(painel) {
     grupoAberto = undefined;
     detalhe.hidden = true;
     dados = undefined;
-    for (const secao of [resumo, demonstrativo, caixa]) secao.replaceChildren();
+    for (const secao of [resumo, demonstrativo, caixa, $('dreComposicao')]) secao.replaceChildren();
     pendencias.hidden = true;
     carregar();
   });
