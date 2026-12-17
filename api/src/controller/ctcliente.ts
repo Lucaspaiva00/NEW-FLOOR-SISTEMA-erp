@@ -79,7 +79,10 @@ export const read = async (req: Request, res: Response): Promise<void> => {
     const empresaId = req.empresaId as number;
 
     const clientes = await prisma.cliente.findMany({
-      where: { empresaId },
+      where: {
+        empresaId,
+        ...(empresaId === 3 ? { NOT: { clienteid: 232, statusCliente: "Unificado" } } : {}),
+      },
       include: {
         propostas: true,
         agendas: true

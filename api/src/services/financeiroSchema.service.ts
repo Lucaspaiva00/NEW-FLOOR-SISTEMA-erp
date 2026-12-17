@@ -1,5 +1,5 @@
 import prisma from "../prisma";
-import { corrigirBaixasImportadasPaiva } from "./correcaoFinanceiraPaiva.service";
+import { corrigirBaixasImportadasPaiva, unificarCadastroRodrigoDigaoPaiva } from "./correcaoFinanceiraPaiva.service";
 
 async function exec(sql: string) {
   await prisma.$executeRawUnsafe(sql);
@@ -175,6 +175,7 @@ export async function garantirSchemaFinanceiro() {
  await exec(`CREATE UNIQUE INDEX IF NOT EXISTS "MovimentoExtrato_pagamentoId_evento_key" ON "MovimentoExtrato"("pagamentoId", "evento");`);
  await exec(`CREATE INDEX IF NOT EXISTS "MovimentoExtrato_empresaId_contaId_data_idx" ON "MovimentoExtrato"("empresaId", "contaId", "data");`);
 
+ await unificarCadastroRodrigoDigaoPaiva();
  const baixasCorrigidas = await corrigirBaixasImportadasPaiva();
  if (baixasCorrigidas) console.log("Baixas arquivadas na correção da Paiva Tech:", baixasCorrigidas);
 

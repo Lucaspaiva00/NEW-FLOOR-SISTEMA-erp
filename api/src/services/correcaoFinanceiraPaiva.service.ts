@@ -84,3 +84,57 @@ export async function corrigirBaixasImportadasPaiva() {
     return removidas.count;
   });
 }
+
+export async function unificarCadastroRodrigoDigaoPaiva() {
+  return prisma.$transaction(async tx => {
+    const empresa = await tx.empresa.findFirst({
+      where: { empresaid: 3, slug: "ceo" }, select: { empresaid: true },
+    });
+    if (!empresa) return false;
+    const empresaId = empresa.empresaid;
+    await tx.$queryRaw`
+      SELECT "clienteid" FROM "Cliente" WHERE "empresaId" = ${empresaId}
+        AND "clienteid" IN (232, 236) ORDER BY "clienteid" FOR UPDATE
+    `;
+    const clientes = await tx.cliente.findMany({ where: { empresaId, clienteid: { in: [232, 236] } } });
+    const origem = clientes.find(cliente => cliente.clienteid === 232);
+    const destino = clientes.find(cliente => cliente.clienteid === 236);
+    if (!origem || !destino || origem.statusCliente === "Unificado"
+      || (origem.nomeFantasia || origem.razaoSocial) !== "Rodrigo"
+      || (destino.nomeFantasia || destino.razaoSocial) !== "Digão") return false;
+
+    await tx.cliente.update({
+      where: { clienteid: destino.clienteid },
+      data: { nomeFantasia: "Digão", responsavel: destino.responsavel || "Rodrigo" },
+    });
+    await tx.lancamentoFinanceiro.updateMany({
+      where: {
+        empresaId,
+        OR: [
+          { clienteId: origem.clienteid },
+          { clienteId: null, lancamentofinanceiroid: 187, descricao: "Marketing da empresa dele - Rodrigo" },
+          { clienteId: null, lancamentofinanceiroid: { in: [191, 224, 225, 226, 227, 228, 229, 240, 241] },
+            descricao: { startsWith: "Digão — parcela " } },
+        ],
+      },
+      data: { clienteId: destino.clienteid },
+    });
+    await tx.lancamentoFinanceiro.updateMany({
+      where: { empresaId, clienteId: destino.clienteid, favorecido: "Rodrigo" },
+      data: { favorecido: "Digão" },
+    });
+    await tx.proposta.updateMany({
+      where: { empresaId, clienteId: origem.clienteid }, data: { clienteId: destino.clienteid },
+    });
+    await tx.agenda.updateMany({
+      where: { empresaId, clienteId: origem.clienteid }, data: { clienteId: destino.clienteid },
+    });
+    await tx.obra.updateMany({
+      where: { empresaId, clienteId: origem.clienteid }, data: { clienteId: destino.clienteid },
+    });
+    await tx.cliente.update({
+      where: { clienteid: origem.clienteid }, data: { statusCliente: "Unificado" },
+    });
+    return true;
+  });
+}
