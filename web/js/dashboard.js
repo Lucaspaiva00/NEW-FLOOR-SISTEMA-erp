@@ -20,6 +20,85 @@ let clientes = [];
 let propostas = [];
 let agenda = [];
 let financeiro = null, grafico = null, anoSelecionado = new Date().getFullYear(), financeiroRequest = 0;
+const mesesDashboard = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+const hojePaiva = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(new Date());
+const [anoAtualPaiva, mesAtualPaiva] = hojePaiva.split("-").map(Number);
+let painelPaiva = false;
+const anosFinanceiroPaiva = new Set();
+let periodoPaiva = "ano", mesPaiva = mesAtualPaiva, semestrePaiva = mesAtualPaiva > 6 ? 2 : 1;
+
+function janelaPaiva() {
+    if (!painelPaiva || periodoPaiva === "ano") return [1, 12];
+    if (periodoPaiva === "mes") return [mesPaiva, mesPaiva];
+    return semestrePaiva === 1 ? [1, 6] : [7, 12];
+}
+
+function atualizarPeriodoFinanceiro() {
+    financeiro = null;
+    atualizarKPIs();
+    renderizarGrafico();
+    carregarFinanceiro();
+}
+
+function configurarDashboardPaiva() {
+    const empresa = window.__empresaAtual;
+    if (painelPaiva || Number(empresa?.empresaid) !== 3 || empresa?.slug !== "ceo") return;
+    painelPaiva = true;
+    anoSelecionado = anoAtualPaiva;
+    const filtros = document.getElementById("dashboardPeriodoPaiva");
+    const ano = document.getElementById("dashboardAno");
+    const origem = document.getElementById("dashboardAnoOriginal");
+    ano.style.removeProperty("margin");
+    document.getElementById("dashboardAnoPaiva").append(...origem.children);
+    origem.hidden = true;
+    filtros.hidden = false;
+    filtros.style.removeProperty("display");
+
+    const detalhe = document.getElementById("dashboardDetalhePeriodo");
+    const periodo = document.getElementById("dashboardPeriodo");
+    periodo.onchange = () => {
+        periodoPaiva = periodo.value;
+        detalhe.replaceChildren();
+        if (periodoPaiva !== "ano") {
+            const mensal = periodoPaiva === "mes";
+            const label = document.createElement("label");
+            label.htmlFor = "dashboardSubperiodo";
+            label.textContent = mensal ? "Mês" : "Semestre";
+            const seletor = document.createElement("select");
+            seletor.id = label.htmlFor;
+            seletor.className = "form-select";
+            const nomes = mensal ? mesesDashboard : ["1º semestre", "2º semestre"];
+            const atual = mensal ? mesPaiva : semestrePaiva;
+            seletor.replaceChildren(...nomes.map((nome, i) => new Option(nome, String(i + 1), false, i + 1 === atual)));
+            seletor.onchange = () => {
+                if (mensal) mesPaiva = Number(seletor.value);
+                else semestrePaiva = Number(seletor.value);
+                atualizarPeriodoFinanceiro();
+            };
+            detalhe.append(label, seletor);
+        }
+        atualizarPeriodoFinanceiro();
+    };
+
+    const rotular = (id, titulo, detalhe) => {
+        const card = document.getElementById(id).closest(".stat-card");
+        card.querySelector(".stat-label").textContent = titulo;
+        card.querySelector(".stat-growth").textContent = detalhe;
+    };
+    rotular("kpiFaturamento", "Receita por competência", "Receitas registradas no Financeiro");
+    rotular("kpiRecebido", "Recebido no período", "Baixas válidas pela data do recebimento");
+    rotular("kpiSaldo", "Pago no período", "Baixas válidas pela data do pagamento");
+    rotular("kpiReceber", "Contas a receber", "Saldo em aberto por competência");
+    rotular("kpiPagar", "Contas a pagar", "Saldo em aberto por competência");
+    rotular("kpiVencidos", "Vencidos até hoje", "Contas em aberto da competência selecionada");
+    const graficoPainel = document.getElementById("graficoFaturamento").closest(".panel-card");
+    graficoPainel.querySelector(".panel-title").textContent = "Receitas, recebimentos e pagamentos";
+    graficoPainel.querySelector(".panel-subtitle").textContent = "Receitas por competência. Recebimentos e pagamentos pelas datas das baixas.";
+    prepararAnos();
+    atualizarPeriodoFinanceiro();
+}
+window.addEventListener("configuracao-sistema", configurarDashboardPaiva);
+
 function valorProposta(p) {return Number(p.subtotal || 0) + Number(p.frete || 0);}
 function mesFaturamento(p) {
  if(p.status!=="FATURADA" || !p.dataFaturamento)return null;
@@ -29,20 +108,36 @@ function mesFaturamento(p) {
 }
 function prepararAnos(){
  const select=document.getElementById("dashboardAno"),anos=new Set(Array.from({length:6},(_,i)=>new Date().getFullYear()-i));
+ if(painelPaiva){anos.add(anoAtualPaiva + 1);for(const ano of anosFinanceiroPaiva)anos.add(ano);}
  propostas.forEach(p=>{if(p.dataFaturamento)anos.add(Number(new Intl.DateTimeFormat("en-US",{timeZone:"America/Sao_Paulo",year:"numeric"}).format(new Date(p.dataFaturamento))));});
  select.innerHTML=[...anos].sort((a,b)=>b-a).map(ano=>`<option value="${ano}">${ano}</option>`).join("");select.value=String(anoSelecionado);
- select.onchange=()=>{anoSelecionado=Number(select.value);financeiro=null;atualizarKPIs();renderizarGrafico();carregarFinanceiro();};
+ select.onchange=()=>{anoSelecionado=Number(select.value);atualizarPeriodoFinanceiro();};
 }
 async function carregarFinanceiro(){
  const request=++financeiroRequest,panel=document.getElementById("dashboardFinanceiro"),aviso=document.getElementById("dashboardAviso");panel.hidden=true;
  try{
-  const response=await fetch(`${API_URL}/financeiro/dashboard?ano=${anoSelecionado}`,{headers});if(request!==financeiroRequest)return;
+  const query = new URLSearchParams({ ano: anoSelecionado });
+  if (painelPaiva) {
+      const [primeiroMes, ultimoMes] = janelaPaiva();
+      query.set("painelPaiva", "1");
+      query.set("primeiroMes", primeiroMes);
+      query.set("ultimoMes", ultimoMes);
+  }
+  const response=await fetch(`${API_URL}/financeiro/dashboard?${query}`,{headers});if(request!==financeiroRequest)return;
   if(response.status===403){financeiro=null;aviso.textContent="Indicadores financeiros indisponíveis para este acesso.";return;}
   if(!response.ok)throw new Error("Falha no Financeiro");
-  const d=await response.json();if(request!==financeiroRequest)return;financeiro=d;panel.hidden=false;
-  document.getElementById("kpiRecebido").textContent=moeda(d.recebidoPorMes.reduce((a,b)=>a+Number(b),0));
+  const d=await response.json();if(request!==financeiroRequest)return;
+  if (painelPaiva && !d.painel) throw new Error("Indicadores do período indisponíveis");
+  financeiro=d;panel.hidden=false;
+  if (painelPaiva) {
+      for (const ano of d.anosAbertos || []) anosFinanceiroPaiva.add(ano);
+      prepararAnos();
+      atualizarKPIs();
+  }
+  document.getElementById("kpiRecebido").textContent=moeda((d.painel?.recebimentosPorMes || d.recebidoPorMes).reduce((a,b)=>a+Number(b),0));
   for(const [id,key]of Object.entries({kpiSaldo:"saldoDisponivel",kpiReceber:"contasReceber",kpiPagar:"contasPagar",kpiVencidos:"vencidosValor"}))document.getElementById(id).textContent=moeda(d[key]);
-  const semData=propostas.filter(p=>p.status==="FATURADA"&&!p.dataFaturamento).length;
+  if (painelPaiva) document.getElementById("kpiSaldo").textContent = moeda(d.painel.pagamentosPorMes.reduce((a,b)=>a+b,0));
+  const semData=painelPaiva ? 0 : propostas.filter(p=>p.status==="FATURADA"&&!p.dataFaturamento).length;
   aviso.textContent=semData?`${semData} proposta(s) faturada(s) sem data histórica conhecida ficam fora do total anual e do gráfico.`:"";renderizarGrafico();
  }catch(error){if(request!==financeiroRequest)return;financeiro=null;aviso.textContent="Não foi possível carregar o Financeiro. Os valores financeiros não estão disponíveis.";renderizarGrafico();}
 }
@@ -170,7 +265,9 @@ function atualizarKPIs() {
     document.getElementById(
         "kpiFaturamento"
     ).innerText =
-        moeda(totalFaturado);
+        painelPaiva
+          ? (financeiro?.painel ? moeda(financeiro.painel.receitasPorMes.reduce((a,b)=>a+b,0)) : "—")
+          : moeda(totalFaturado);
 
     document.getElementById(
         "kpiAgendaHoje"
@@ -450,21 +547,9 @@ function renderizarAgenda() {
 
 function renderizarGrafico() {
 
-    const meses = [
-        "Jan",
-        "Fev",
-        "Mar",
-        "Abr",
-        "Mai",
-        "Jun",
-        "Jul",
-        "Ago",
-        "Set",
-        "Out",
-        "Nov",
-        "Dez"
-    ];
-
+    const [primeiroMes, ultimoMes] = janelaPaiva();
+    const recortar = serie => serie.slice(primeiroMes - 1, ultimoMes);
+    const painel = financeiro?.painel;
     const dados =
         Array(12).fill(0);
 
@@ -482,13 +567,13 @@ function renderizarGrafico() {
 
         data: {
 
-            labels: meses,
+            labels: recortar(mesesDashboard),
 
             datasets: [{
 
-                label: "Faturado",
+                label: painelPaiva ? "Receita por competência" : "Faturado",
 
-                data: dados,
+                data: recortar(painelPaiva ? (painel?.receitasPorMes || []) : dados),
 
                 borderColor: "#0f172a",
 
@@ -505,7 +590,13 @@ function renderizarGrafico() {
 
                 pointHoverRadius: 7
 
-            }, ...(financeiro?[{label:"Recebido",data:financeiro.recebidoPorMes,borderColor:"#198754",borderWidth:3,fill:false,tension:0.35}]:[])]
+            }, ...(financeiro ? [{
+                label: "Recebido", data: recortar(painel?.recebimentosPorMes || financeiro.recebidoPorMes),
+                borderColor: "#198754", borderWidth: 3, fill: false, tension: 0.35,
+            }] : []), ...(painel ? [{
+                label: "Pago", data: recortar(painel.pagamentosPorMes),
+                borderColor: "#ba4b25", borderWidth: 3, fill: false, tension: 0.35,
+            }] : [])]
 
         },
 
@@ -554,3 +645,4 @@ function renderizarGrafico() {
 =================================================== */
 
 carregarDados();
+configurarDashboardPaiva();

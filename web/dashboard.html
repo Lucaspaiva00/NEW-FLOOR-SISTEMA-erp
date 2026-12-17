@@ -147,6 +147,17 @@
 
                 </div>
 
+                <div class="panel-card d-flex flex-wrap gap-3 align-items-end mb-3" id="dashboardPeriodoPaiva" hidden style="display:none!important">
+                    <div><label for="dashboardPeriodo">Período financeiro</label>
+                        <select id="dashboardPeriodo" class="form-select">
+                            <option value="mes">Mês</option>
+                            <option value="semestre">Semestre</option>
+                            <option value="ano">Ano</option>
+                        </select>
+                    </div>
+                    <div id="dashboardAnoPaiva"></div>
+                    <div id="dashboardDetalhePeriodo"></div>
+                </div>
                 <div class="stats-row">
 
                     <div class="stat-card">
@@ -308,7 +319,7 @@
 
                         </div>
 
-                        <label for="dashboardAno">Ano</label> <select id="dashboardAno" class="form-select" style="width:120px;margin:12px 0"></select>
+                        <div id="dashboardAnoOriginal"><label for="dashboardAno">Ano</label> <select id="dashboardAno" class="form-select" style="width:120px;margin:12px 0"></select></div>
                         <div class="chart-container">
 
                             <canvas id="graficoFaturamento"></canvas>
@@ -459,7 +470,7 @@
 
     <script src="js/config.js"></script>
     <script src="js/utils.js"></script>
-    <script src="js/dashboard.js"></script>
+    <script src="js/dashboard.js?v=20261217-periodo-paiva"></script>
     <script src="js/dashboard-qap.js?v=20261201-operacao"></script>
     <script src="js/operacao-qap.js?v=20261202-qap-vendas"></script>
     <script src="js/menu-mobile.js"></script>
