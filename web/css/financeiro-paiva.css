@@ -275,3 +275,15 @@
 .financeiro-paiva .paiva-conciliacao td select { min-width: 160px; max-width: 360px; }
 .financeiro-paiva #concResumo { font-weight: 650; margin-bottom: 12px; }
 .financeiro-paiva #concErp { margin-top: 12px; }
+
+.financeiro-paiva .dre-extrato { margin-top: 20px; }
+.financeiro-paiva .dre-extrato h3 { font-size: 1.05rem; font-weight: 750; }
+.financeiro-paiva .dre-extrato p { color: var(--fin-muted); font-size: .85rem; }
+.financeiro-paiva .dre-extrato .dre-table { max-width: none; }
+.financeiro-paiva .dre-extrato td:nth-child(2),
+.financeiro-paiva .dre-extrato td:nth-child(3),
+.financeiro-paiva .dre-extrato th:nth-child(2),
+.financeiro-paiva .dre-extrato th:nth-child(3) { text-align: left; background: transparent; font-weight: normal; }
+.financeiro-paiva .dre-extrato td:last-child { white-space: nowrap; }
+.financeiro-paiva .dre-extrato tbody tr:last-child { font-weight: normal; background: transparent; }
+.financeiro-paiva .dre-extrato td small { display: block; color: var(--fin-muted); }

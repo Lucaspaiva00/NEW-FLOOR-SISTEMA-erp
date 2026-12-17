@@ -449,7 +449,7 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
     const fim = new Date(Date.UTC(ano, numeroMes, 1, 4));
     const periodo = { gte: inicio, lt: fim };
     const empresaId = req.empresaId as number;
-    const [lancamentos, pagamentos] = await Promise.all([
+    const [lancamentos, pagamentos, pendentes] = await Promise.all([
       prisma.lancamentoFinanceiro.findMany({
         where: { empresaId, status: { not: "CANCELADO" }, dataCompetencia: periodo },
         select: { lancamentofinanceiroid: true, descricao: true, tipo: true, valor: true,
@@ -458,16 +458,30 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
       }),
       prisma.pagamentoFinanceiro.findMany({
         where: { empresaId, OR: [{ dataPagamento: periodo }, { estornadoEm: periodo }] },
-        select: { valor: true, dataPagamento: true, estornadoEm: true,
-          lancamento: { select: { tipo: true, categoria: { select: { nome: true } } } } },
+        select: { valor: true, dataPagamento: true, estornadoEm: true, motivoEstorno: true,
+          pagamentofinanceiroid: true,
+          lancamento: { select: { lancamentofinanceiroid: true, descricao: true, tipo: true, categoria: { select: { nome: true } } } } },
+      }),
+      prisma.lancamentoFinanceiro.findMany({
+        where: { empresaId, status: "ABERTO", dataVencimento: periodo },
+        select: { lancamentofinanceiroid: true, descricao: true, tipo: true, valor: true, valorPago: true, dataVencimento: true },
       }),
     ]);
 
     const caixa = { recebido: 0, pago: 0, pessoal: 0 };
+    const movimentosCaixa = [];
     for (const pagamento of pagamentos) {
       for (const movimento of eventos([pagamento])) {
         if (dataLocal(movimento.data).slice(0, 7) !== mes) continue;
         const valor = Math.sign(movimento.valor) * centavos(Math.abs(movimento.valor));
+        movimentosCaixa.push({
+          pagamentoId: pagamento.pagamentofinanceiroid,
+          lancamentoId: pagamento.lancamento.lancamentofinanceiroid,
+          descricao: pagamento.lancamento.descricao,
+          tipo: movimento.tipo, valor, data: dataLocal(movimento.data),
+          estorno: valor < 0, dataOriginal: dataLocal(pagamento.dataPagamento),
+          motivo: valor < 0 ? pagamento.motivoEstorno : null,
+        });
         if (movimento.tipo === "ENTRADA") caixa.recebido += valor;
         else {
           caixa.pago += valor;
@@ -477,7 +491,15 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
     }
 
     res.json({
-      mesAnterior, caixa,
+      mesAnterior, caixa, movimentosCaixa,
+      pendentesCaixa: pendentes.flatMap(lancamento => {
+        const data = vencimentoDia(lancamento.dataVencimento!);
+        const saldo = centavos(saldoConta(lancamento.valor, lancamento.valorPago));
+        return data.startsWith(mes) && saldo > 0 ? [{
+          lancamentoId: lancamento.lancamentofinanceiroid, descricao: lancamento.descricao,
+          tipo: lancamento.tipo, data, valor: saldo,
+        }] : [];
+      }),
       lancamentos: lancamentos.map(lancamento => ({
         id: lancamento.lancamentofinanceiroid,
         descricao: lancamento.descricao,
