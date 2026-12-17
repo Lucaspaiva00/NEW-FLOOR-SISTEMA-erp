@@ -507,7 +507,9 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
           lancamentoId: pagamento.lancamento.lancamentofinanceiroid,
           descricao: pagamento.lancamento.descricao,
           tipo: movimento.tipo, valor, data: dataLocal(movimento.data),
-          estorno: valor < 0, dataOriginal: dataLocal(pagamento.dataPagamento),
+          estorno: valor < 0, baixaValida: !pagamento.estornadoEm,
+          pessoal: pagamento.lancamento.categoria?.nome === categoriasDre.pessoal.nome,
+          dataOriginal: dataLocal(pagamento.dataPagamento),
           motivo: valor < 0 ? pagamento.motivoEstorno : null,
         });
         if (movimento.tipo === "ENTRADA") caixa.recebido += valor;

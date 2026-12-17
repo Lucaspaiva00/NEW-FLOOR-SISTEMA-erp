@@ -55,10 +55,6 @@
       serie("A receber (pendente)", "previstoReceber", "rgba(25,135,84,.2)"),
       serie("A pagar (pendente)", "previstoPagar", "rgba(220,53,69,.2)"),
     ];
-    if (detalhado) datasets.push(
-      serie("Estornos de recebimento", "estornosReceber", "rgba(91,61,170,.65)"),
-      serie("Estornos de pagamento", "estornosPagar", "rgba(188,116,15,.68)"),
-    );
     const ctx = $("fluxoChart");
     if (fluxoChart) fluxoChart.destroy();
     fluxoChart = new Chart(ctx, {
@@ -77,14 +73,15 @@
     });
     if (detalhado) {
       document.querySelector(".fluxo-card .card-title-row p").textContent =
-        "Pagamentos e recebimentos válidos pela data da baixa. Estornos pela data em que foram registrados.";
-      document.querySelector(".fluxo-card .badge-soft").textContent = "Baixas, estornos e pendências";
+        "Pagamentos e recebimentos válidos pela data da baixa. Pendências pela data de vencimento.";
+      document.querySelector(".fluxo-card .badge-soft").textContent = "Baixas e pendências";
+      document.querySelector(".fluxo-card .resultado-mes").hidden = true;
     }
     aplicarFiltroFluxo();
   }
   function aplicarFiltroFluxo(){
     if(!fluxoChart)return;
-    const grupos={todos:[0,1,2,3,4,5],movimentado:[0,1,4,5],pendente:[2,3],entradas:[0,2,4],saidas:[1,3,5]};
+    const grupos={todos:[0,1,2,3],movimentado:[0,1],pendente:[2,3],entradas:[0,2],saidas:[1,3]};
     const visiveis=grupos[$("fluxoExibicao").value]||grupos.todos;
     fluxoChart.data.datasets.forEach((_,i)=>fluxoChart.setDatasetVisibility(i,visiveis.includes(i)));
     fluxoChart.update();

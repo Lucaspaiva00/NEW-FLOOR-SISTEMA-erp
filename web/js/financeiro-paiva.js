@@ -156,10 +156,15 @@ function iniciarDre(painel) {
   }
 
   function renderCaixa() {
-    const movimentos = dados.movimentosCaixa || [];
+    const todosMovimentos = dados.movimentosCaixa || [];
+    const baixasAnuladas = new Set(todosMovimentos.filter(item => item.estorno).map(item => item.pagamentoId));
+    const movimentos = todosMovimentos.filter(item =>
+      item.baixaValida ?? (!item.estorno && !baixasAnuladas.has(item.pagamentoId)));
     const pendentes = dados.pendentesCaixa || [];
-    const somar = (tipo, estorno) => movimentos.filter(m => m.tipo === tipo && m.estorno === estorno)
-      .reduce((total, m) => total + Math.abs(m.valor), 0);
+    const somar = tipo => movimentos.filter(item => item.tipo === tipo)
+      .reduce((total, item) => total + item.valor, 0);
+    const pessoalPago = movimentos.filter(item => item.tipo === 'SAIDA' && item.pessoal)
+      .reduce((total, item) => total + item.valor, 0);
     const saldoPendente = tipo => pendentes.filter(m => m.tipo === tipo)
       .reduce((total, m) => total + m.valor, 0);
     const periodo = mes.value.split('-').reverse().join('/');
@@ -168,21 +173,20 @@ function iniciarDre(painel) {
     const rows = [...movimentos, ...pendentes.map(m => ({ ...m, pendente: true }))]
       .sort((a, b) => b.data.localeCompare(a.data)).map(m => {
         const operacao = m.pendente ? (m.tipo === 'SAIDA' ? 'A pagar' : 'A receber')
-          : m.estorno ? (m.tipo === 'SAIDA' ? 'Estorno de pagamento' : 'Estorno de recebimento')
           : m.tipo === 'SAIDA' ? 'Pagamento' : 'Recebimento';
         return `<tr><td>${dataBr(m.data)}</td><td>${escapar(m.descricao)} <small>#${Number(m.lancamentoId)}</small></td>
-          <td>${operacao}${m.estorno ? `<small>Baixa original de ${dataBr(m.dataOriginal)}${m.motivo ? ' · ' + escapar(m.motivo) : ''}</small>` : ''}</td>
+          <td>${operacao}</td>
           <td>${moedaLinha(m)}</td></tr>`;
       }).join('');
     const listaAberta = Boolean(caixa.querySelector('.dre-movimentos[open]'));
     const quantidade = movimentos.length + pendentes.length;
     caixa.innerHTML = `<div class="dre-resumo">
-      ${indicador('Recebimentos registrados', somar('ENTRADA', false), 'Estornos: ' + dinheiro(somar('ENTRADA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.recebido))}
-      ${indicador('Pagamentos registrados', somar('SAIDA', false), 'Estornos: ' + dinheiro(somar('SAIDA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.pago))}
+      ${indicador('Recebido no mês', somar('ENTRADA'))}
+      ${indicador('Pago no mês', somar('SAIDA'))}
       ${indicador('A receber em aberto', saldoPendente('ENTRADA'), 'Vencimentos do mês selecionado')}
       ${indicador('A pagar em aberto', saldoPendente('SAIDA'), 'Vencimentos do mês selecionado')}
-      ${indicador('Pessoal pago, líquido', dados.caixa.pessoal)}
-      ${indicador('Variação registrada no caixa', dados.caixa.recebido - dados.caixa.pago, 'Baixas e estornos registrados')}
+      ${indicador('Pessoal pago no mês', pessoalPago)}
+      ${indicador('Recebido menos pago', somar('ENTRADA') - somar('SAIDA'))}
     </div>
     <details class="dre-extrato dre-movimentos"${listaAberta ? ' open' : ''}>
       <summary>
@@ -190,7 +194,7 @@ function iniciarDre(painel) {
         <span class="dre-extrato-fechar">Ocultar lançamentos</span>
         <small>${periodo} · ${quantidade} ${quantidade === 1 ? 'registro' : 'registros'}</small>
       </summary>
-      <p>Baixas e estornos pela data do registro financeiro. Pendências pelo vencimento, fora da variação de caixa.</p>
+      <p>Recebimentos e pagamentos válidos pela data da baixa. Pendências pela data de vencimento.</p>
       <div class="table-responsive"><table class="dre-table">
         <thead><tr><th>Data</th><th>Lançamento</th><th>Movimento</th><th>Valor</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4">Nenhum lançamento neste mês.</td></tr>'}</tbody>

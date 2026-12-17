@@ -299,3 +299,5 @@
 .financeiro-paiva .dre-extrato td:last-child { white-space: nowrap; }
 .financeiro-paiva .dre-extrato tbody tr:last-child { font-weight: normal; background: transparent; }
 .financeiro-paiva .dre-extrato td small { display: block; color: var(--fin-muted); }
+
+.financeiro-paiva .fluxo-card .resultado-mes[hidden] { display: none; }
