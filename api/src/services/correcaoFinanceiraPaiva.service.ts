@@ -43,9 +43,10 @@ export async function corrigirBaixasImportadasPaiva() {
             AND l.tipo = 'ENTRADA' AND l.status = 'PAGO' AND l."valorPago" = 4000
             AND l.descricao = 'Juliano— parcela ' || CASE l."lancamentofinanceiroid"
               WHEN 234 THEN '2/10' WHEN 235 THEN '3/10' WHEN 185 THEN '4/10' END
-            AND p.valor = 4000 AND p."estornadoEm"::date = DATE '2026-12-16'
+            AND p.valor = 4000
+            AND (p."estornadoEm" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')::date = DATE '2026-12-16'
             AND (p."motivoEstorno" = 'Renumeracao serie Juliano setembro'
-              OR (l."lancamentofinanceiroid" = 185 AND p."motivoEstorno" = 'Correção da descrição para parcela 3/10'))
+              OR (l."lancamentofinanceiroid" = 185 AND btrim(p."motivoEstorno") = 'Correção da descrição para parcela 3/10'))
             AND p."dataPagamento"::date = CASE l."lancamentofinanceiroid"
               WHEN 234 THEN DATE '2026-10-10' WHEN 235 THEN DATE '2026-11-10' WHEN 185 THEN DATE '2026-12-10' END
             AND EXISTS (
