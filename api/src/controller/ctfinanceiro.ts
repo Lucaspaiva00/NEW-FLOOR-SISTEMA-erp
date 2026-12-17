@@ -85,6 +85,25 @@ export const fluxo = async (req: Request, res: Response): Promise<void> => {
   for(let i=0;i<quantidade;i++){const d=new Date(Date.UTC(primeiro.getUTCFullYear(),primeiro.getUTCMonth()+i,15));const key=d.toISOString().slice(0,7);mapa.set(key,{mes:d.toLocaleDateString('pt-BR',{month:'short',year:'numeric',timeZone:'UTC'}),entradas:0,saidas:0,previstoReceber:0,previstoPagar:0});}
   for(const e of eventos(pagamentos)){const dia=dataLocal(e.data);if(dia<inicio||dia>fim)continue;const item=mapa.get(dia.slice(0,7));if(item)item[e.tipo==='ENTRADA'?'entradas':'saidas']+=e.valor;}
   for(const l of abertos){const dia=vencimentoDia(l.dataVencimento!);if(dia<inicio||dia>fim)continue;const item=mapa.get(dia.slice(0,7));if(item)item[l.tipo==='ENTRADA'?'previstoReceber':'previstoPagar']+=saldoConta(l.valor,l.valorPago);}
+  if (await acessoDre(req)) {
+    for (const item of mapa.values()) {
+      Object.assign(item, { recebidoVigente: 0, pagoVigente: 0, estornosReceber: 0, estornosPagar: 0 });
+    }
+    for (const pagamento of pagamentos) {
+      const data = dataLocal(pagamento.estornadoEm || pagamento.dataPagamento);
+      if (data < inicio || data > fim) continue;
+      const item = mapa.get(data.slice(0, 7));
+      if (!item) continue;
+      const entrada = pagamento.lancamento.tipo === "ENTRADA";
+      const serie = pagamento.estornadoEm
+        ? (entrada ? "estornosReceber" : "estornosPagar")
+        : (entrada ? "recebidoVigente" : "pagoVigente");
+      item[serie] += centavos(pagamento.valor);
+    }
+    for (const item of mapa.values()) {
+      for (const serie of ["recebidoVigente", "pagoVigente", "estornosReceber", "estornosPagar"]) item[serie] /= 100;
+    }
+  }
   res.json([...mapa.values()]);
  }catch(error){console.error(error);res.status(500).json({error:'Erro ao carregar movimentações e contas pendentes.'});}
 };

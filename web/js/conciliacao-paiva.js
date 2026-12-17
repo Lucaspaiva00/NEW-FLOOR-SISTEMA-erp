@@ -174,7 +174,7 @@ function iniciarConciliacaoPaiva(painel) {
     if (area === 'SAIDA' || area === 'ENTRADA') {
       const titulo = area === 'SAIDA' ? 'Contas a pagar' : 'Contas a receber';
       painel.querySelector('.lancamentos-head h2').textContent = titulo;
-      $('filtroStatus').value = 'ABERTO';
+      $('filtroStatus').value = area === 'SAIDA' ? '' : 'ABERTO';
       $('filtroVencimento').value = '';
       $('buscaFinanceiro').value = '';
       $('tabsFinanceiro').querySelector(`[data-tipo="${area}"]`).click();

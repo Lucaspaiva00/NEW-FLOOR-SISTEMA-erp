@@ -44,13 +44,47 @@
       if(!inicio||!fim||inicio>fim)throw new Error("Informe a data inicial e final em ordem válida.");
       q.set("inicio",inicio);q.set("fim",fim);
     }else q.set("meses",periodo);
-    const dados=await api(`/financeiro/fluxo?${q}`); const ctx=$("fluxoChart"); if(fluxoChart) fluxoChart.destroy();
-    fluxoChart=new Chart(ctx,{type:"bar",data:{labels:dados.map(x=>x.mes),datasets:[{label:"Recebido",data:dados.map(x=>x.entradas),backgroundColor:"rgba(25,135,84,.72)",borderRadius:6},{label:"Pago",data:dados.map(x=>x.saidas),backgroundColor:"rgba(220,53,69,.62)",borderRadius:6},{label:"A receber (pendente)",data:dados.map(x=>x.previstoReceber),backgroundColor:"rgba(25,135,84,.2)",borderRadius:6},{label:"A pagar (pendente)",data:dados.map(x=>x.previstoPagar),backgroundColor:"rgba(220,53,69,.2)",borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom",labels:{usePointStyle:true,boxWidth:8,font:{size:10}}}},scales:{x:{grid:{display:false},ticks:{font:{size:10}}},y:{beginAtZero:true,ticks:{font:{size:10},callback:v=>"R$ "+Number(v).toLocaleString("pt-BR")},grid:{color:"#f0f1f3"}}}}});
+    const dados = await api(`/financeiro/fluxo?${q}`);
+    const detalhado = Object.hasOwn(dados[0] || {}, "pagoVigente");
+    const serie = (label, campo, backgroundColor) => ({
+      label, data: dados.map(item => item[campo]), backgroundColor, borderRadius: 6,
+    });
+    const datasets = [
+      serie("Recebido", detalhado ? "recebidoVigente" : "entradas", "rgba(25,135,84,.72)"),
+      serie("Pago", detalhado ? "pagoVigente" : "saidas", "rgba(220,53,69,.62)"),
+      serie("A receber (pendente)", "previstoReceber", "rgba(25,135,84,.2)"),
+      serie("A pagar (pendente)", "previstoPagar", "rgba(220,53,69,.2)"),
+    ];
+    if (detalhado) datasets.push(
+      serie("Estornos de recebimento", "estornosReceber", "rgba(91,61,170,.65)"),
+      serie("Estornos de pagamento", "estornosPagar", "rgba(188,116,15,.68)"),
+    );
+    const ctx = $("fluxoChart");
+    if (fluxoChart) fluxoChart.destroy();
+    fluxoChart = new Chart(ctx, {
+      type: "bar", data: { labels: dados.map(item => item.mes), datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8, font: { size: 10 } } },
+          ...(detalhado ? { tooltip: { callbacks: { label: item => item.dataset.label + ": " + dinheiro(item.raw) } } } : {}),
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+          y: { beginAtZero: true, ticks: { font: { size: 10 }, callback: v => "R$ " + Number(v).toLocaleString("pt-BR") }, grid: { color: "#f0f1f3" } },
+        },
+      },
+    });
+    if (detalhado) {
+      document.querySelector(".fluxo-card .card-title-row p").textContent =
+        "Pagamentos e recebimentos válidos pela data da baixa. Estornos pela data em que foram registrados.";
+      document.querySelector(".fluxo-card .badge-soft").textContent = "Baixas, estornos e pendências";
+    }
     aplicarFiltroFluxo();
   }
   function aplicarFiltroFluxo(){
     if(!fluxoChart)return;
-    const grupos={todos:[0,1,2,3],movimentado:[0,1],pendente:[2,3],entradas:[0,2],saidas:[1,3]};
+    const grupos={todos:[0,1,2,3,4,5],movimentado:[0,1,4,5],pendente:[2,3],entradas:[0,2,4],saidas:[1,3,5]};
     const visiveis=grupos[$("fluxoExibicao").value]||grupos.todos;
     fluxoChart.data.datasets.forEach((_,i)=>fluxoChart.setDatasetVisibility(i,visiveis.includes(i)));
     fluxoChart.update();
