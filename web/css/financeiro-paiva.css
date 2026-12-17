@@ -301,3 +301,16 @@
 .financeiro-paiva .dre-extrato td small { display: block; color: var(--fin-muted); }
 
 .financeiro-paiva .fluxo-card .resultado-mes[hidden] { display: none; }
+
+.financeiro-paiva .paiva-competencia:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 12px 0;
+}
+.financeiro-paiva .paiva-competencia label { font-size: .85rem; font-weight: 650; color: var(--fin-text); }
+.financeiro-paiva .paiva-competencia select { width: auto; min-width: 95px; }
+.financeiro-paiva.exibe-dre > .paiva-competencia,
+.financeiro-paiva:not([data-area-fin="resultado"])[data-area-fin] > .paiva-competencia { display: none; }

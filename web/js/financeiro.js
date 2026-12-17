@@ -33,10 +33,26 @@
   function erro(e,t="Não foi possível concluir"){ console.error(e); Swal.fire({icon:"error",title:t,text:e?.message||"Erro inesperado."}); }
   function sucesso(t){ Swal.fire({icon:"success",title:t,timer:1300,showConfirmButton:false}); }
 
+  let consultaDashboard = 0;
   async function carregarDashboard(){
-    const d=await api("/financeiro/dashboard");
-    $("kpiSaldo").textContent=dinheiro(d.saldoDisponivel); $("kpiReceber").textContent=dinheiro(d.contasReceber); $("kpiPagar").textContent=dinheiro(d.contasPagar); $("kpiProjetado").textContent=dinheiro(d.saldoProjetado); $("kpiVencidos").textContent=dinheiro(d.vencidosValor); $("kpiVencidosQtd").textContent=`${d.vencidosQuantidade||0} lançamento${d.vencidosQuantidade===1?"":"s"} vencido${d.vencidosQuantidade===1?"":"s"}`; $("recebidoMes").textContent=dinheiro(d.recebidoMes); $("pagoMes").textContent=dinheiro(d.pagoMes); $("resultadoMes").textContent=dinheiro(d.resultadoMes); renderProximos(d.ultimos||[]);
+    const controle = $("paivaCompetencia");
+    const seletor = $("paivaCompetenciaAno");
+    const ano = controle && !controle.hidden ? seletor.value : "";
+    const consulta = ++consultaDashboard;
+    const d = await api("/financeiro/dashboard" + (ano ? "?competenciaAno=" + encodeURIComponent(ano) : ""));
+    if (consulta !== consultaDashboard) return;
+    if (ano && Array.isArray(d.anosAbertos)) {
+      seletor.dispatchEvent(new CustomEvent("paiva-anos-disponiveis", { detail: d.anosAbertos }));
+    }
+    $("kpiSaldo").textContent=dinheiro(d.saldoDisponivel); $("kpiReceber").textContent=dinheiro(d.contasReceber); $("kpiPagar").textContent=dinheiro(d.contasPagar); $("kpiProjetado").textContent=dinheiro(d.saldoProjetado); $("kpiVencidos").textContent=dinheiro(d.vencidosValor); $("kpiVencidosQtd").textContent=`${d.vencidosQuantidade||0} lançamento${d.vencidosQuantidade===1?"":"s"} vencido${d.vencidosQuantidade===1?"":"s"}${ano ? " · competência " + ano : ""}`; $("recebidoMes").textContent=dinheiro(d.recebidoMes); $("pagoMes").textContent=dinheiro(d.pagoMes); $("resultadoMes").textContent=dinheiro(d.resultadoMes); renderProximos(d.ultimos||[]);
   }
+  $("paivaCompetenciaAno")?.addEventListener("change", () => {
+    for (const id of ["kpiReceber", "kpiPagar", "kpiProjetado", "kpiVencidos", "kpiVencidosQtd"]) {
+      $(id).textContent = "Atualizando…";
+    }
+    carregarDashboard().catch(erro);
+  });
+  window.addEventListener("paiva-filtro-competencia-pronto", () => carregarDashboard().catch(erro));
   async function carregarFluxo(){
     const periodo=$("fluxoPeriodo").value,q=new URLSearchParams();
     if(periodo==="personalizado"){

@@ -9,16 +9,35 @@
     painel.querySelector(".lancamentos-head h2").textContent = "Lançamentos";
     painel.querySelector(".lancamentos-head p").remove();
     painel.querySelector(".financeiro-table th:nth-child(5)").textContent = "Saldo em aberto";
-    const escopos = {
-      kpiSaldo: 'Saldo atual das contas cadastradas',
-      kpiReceber: 'Em aberto · todos os vencimentos',
-      kpiPagar: 'Em aberto · todos os vencimentos',
-      kpiProjetado: 'Saldo atual + recebíveis − pagamentos em aberto',
-    };
-    for (const [id, texto] of Object.entries(escopos)) {
-      painel.querySelector('#' + id).nextElementSibling.textContent = texto;
+    const anoAtual = Number(new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric',
+    }).format(new Date()));
+    const filtro = painel.querySelector('#paivaCompetencia');
+    const seletor = filtro.querySelector('select');
+    const anos = new Set([anoAtual - 1, anoAtual, anoAtual + 1]);
+    function preencherAnos(ano) {
+      seletor.replaceChildren(...[...anos].sort((a, b) => a - b).map(valor =>
+        new Option(String(valor), String(valor), false, valor === ano)));
     }
+    preencherAnos(anoAtual);
+    filtro.hidden = false;
+    painel.querySelector('#kpiSaldo').nextElementSibling.textContent = 'Saldo atual, independente do ano';
     painel.querySelector('#kpiVencidosQtd').closest('article').querySelector('.kpi-top span').textContent = 'Vencidos até hoje';
+    function atualizarRotulos() {
+      const ano = seletor.value;
+      for (const id of ['kpiReceber', 'kpiPagar']) {
+        painel.querySelector('#' + id).nextElementSibling.textContent = 'Em aberto · competência ' + ano;
+      }
+      painel.querySelector('#kpiProjetado').nextElementSibling.textContent =
+        'Saldo atual + a receber − a pagar de ' + ano;
+    }
+    seletor.addEventListener('change', atualizarRotulos);
+    seletor.addEventListener('paiva-anos-disponiveis', evento => {
+      for (const ano of evento.detail) if (ano >= 2000 && ano <= 2100) anos.add(ano);
+      preencherAnos(Number(seletor.value));
+    });
+    atualizarRotulos();
+    window.dispatchEvent(new Event('paiva-filtro-competencia-pronto'));
     painel.querySelectorAll('.resultado-mes div > span').forEach((el, i) => {
       el.textContent = ['Recebimentos líquidos · mês atual', 'Pagamentos líquidos · mês atual', 'Variação registrada · mês atual'][i];
     });

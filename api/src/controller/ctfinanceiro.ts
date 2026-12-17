@@ -49,20 +49,28 @@ export const dashboard = async (req: Request, res: Response): Promise<void> => {
  try {
   const empresaId=req.empresaId as number, ano=Number(req.query.ano||dataLocal(new Date()).slice(0,4));
   if(!Number.isInteger(ano)||ano<2000||ano>2100){res.status(400).json({error:'Ano inválido'});return;}
+  const filtroPaiva = req.query.competenciaAno !== undefined && await acessoDre(req);
+  const competenciaAno = filtroPaiva ? Number(req.query.competenciaAno) : null;
+  if (competenciaAno !== null && (!Number.isInteger(competenciaAno) || competenciaAno < 2000 || competenciaAno > 2100)) {
+    res.status(400).json({ error: "Ano de competência inválido." }); return;
+  }
   const [abertos,contas,pagamentos]=await Promise.all([
    prisma.lancamentoFinanceiro.findMany({where:{empresaId,status:'ABERTO'},include:{cliente:true,categoria:true,conta:true,proposta:true},orderBy:{dataVencimento:'asc'}}),
    prisma.contaFinanceira.findMany({where:{empresaId}}),
    prisma.pagamentoFinanceiro.findMany({where:{empresaId},include:{lancamento:{select:{tipo:true}}}})
   ]);
   const hoje=dataLocal(new Date()),mesAtual=hoje.slice(0,7);
-  const receber=abertos.filter(l=>l.tipo==='ENTRADA').reduce((n,l)=>n+centavos(saldoConta(l.valor,l.valorPago)),0)/100;
-  const pagar=abertos.filter(l=>l.tipo==='SAIDA').reduce((n,l)=>n+centavos(saldoConta(l.valor,l.valorPago)),0)/100;
-  const vencidos=abertos.filter(l=>l.dataVencimento&&vencimentoDia(l.dataVencimento)<hoje);
+  const anoCompetencia = (data: Date) => Number(vencimentoDia(data).slice(0, 4));
+  const noPeriodo = competenciaAno === null ? abertos : abertos.filter(l => anoCompetencia(l.dataCompetencia) === competenciaAno);
+  const anosAbertos = filtroPaiva ? [...new Set(abertos.map(l => anoCompetencia(l.dataCompetencia)))] : [];
+  const receber=noPeriodo.filter(l=>l.tipo==='ENTRADA').reduce((n,l)=>n+centavos(saldoConta(l.valor,l.valorPago)),0)/100;
+  const pagar=noPeriodo.filter(l=>l.tipo==='SAIDA').reduce((n,l)=>n+centavos(saldoConta(l.valor,l.valorPago)),0)/100;
+  const vencidos=noPeriodo.filter(l=>l.dataVencimento&&vencimentoDia(l.dataVencimento)<hoje);
   const movimentos=eventos(pagamentos),recebidoPorMes=Array(12).fill(0);
   let recebidoMes=0,pagoMes=0;
   for(const e of movimentos){const data=dataLocal(e.data);if(e.tipo==='ENTRADA'&&Number(data.slice(0,4))===ano)recebidoPorMes[Number(data.slice(5,7))-1]+=e.valor;if(data.slice(0,7)===mesAtual){if(e.tipo==='ENTRADA')recebidoMes+=e.valor;else pagoMes+=e.valor;}}
   const saldoDisponivel=(contas.reduce((n,c)=>n+Math.round(Number(c.saldoInicial)*100),0)+movimentos.reduce((n,e)=>n+Math.round(e.valor*100)*(e.tipo==='ENTRADA'?1:-1),0))/100;
-  res.json({ano,recebidoPorMes:recebidoPorMes.map(v=>Math.round(v*100)/100),saldoDisponivel,contasReceber:receber,contasPagar:pagar,saldoProjetado:saldoDisponivel+receber-pagar,recebidoMes,pagoMes,resultadoMes:recebidoMes-pagoMes,vencidosValor:vencidos.reduce((n,l)=>n+centavos(saldoConta(l.valor,l.valorPago)),0)/100,vencidosQuantidade:vencidos.length,ultimos:abertos.slice(0,8).map(l=>({...l,valorRestante:saldoConta(l.valor,l.valorPago),clienteNome:nomeCliente(l.cliente)}))});
+  res.json({ano,...(filtroPaiva ? { competenciaAno, anosAbertos } : {}),recebidoPorMes:recebidoPorMes.map(v=>Math.round(v*100)/100),saldoDisponivel,contasReceber:receber,contasPagar:pagar,saldoProjetado:saldoDisponivel+receber-pagar,recebidoMes,pagoMes,resultadoMes:recebidoMes-pagoMes,vencidosValor:vencidos.reduce((n,l)=>n+centavos(saldoConta(l.valor,l.valorPago)),0)/100,vencidosQuantidade:vencidos.length,ultimos:abertos.slice(0,8).map(l=>({...l,valorRestante:saldoConta(l.valor,l.valorPago),clienteNome:nomeCliente(l.cliente)}))});
  }catch(error){console.error(error);res.status(500).json({error:'Não foi possível carregar as contas a pagar e receber.'});}
 };
 export const fluxo = async (req: Request, res: Response): Promise<void> => {
