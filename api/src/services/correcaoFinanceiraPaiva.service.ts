@@ -57,19 +57,19 @@ export async function corrigirBaixasImportadasPaiva() {
           OR (l."lancamentofinanceiroid" = 185 AND l.descricao = 'Juliano— parcela 4/10'
             AND l.tipo = 'ENTRADA' AND l.status = 'PAGO' AND l."valorPago" = 4000
             AND p.valor = 4000
-            AND btrim(p."motivoEstorno") = 'Correção da descrição para parcela 3/10'
+            AND normalize(btrim(p."motivoEstorno")) = 'Correção da descrição para parcela 3/10'
             AND p."pagamentofinanceiroid" = (
               SELECT CASE WHEN count(*) = 1 THEN min(c."pagamentofinanceiroid") END
               FROM "PagamentoFinanceiro" c
               WHERE c."empresaId" = 3 AND c."lancamentoId" = 185 AND c.valor = 4000
                 AND c."estornadoEm" IS NOT NULL
-                AND btrim(c."motivoEstorno") = 'Correção da descrição para parcela 3/10'
+                AND normalize(btrim(c."motivoEstorno")) = 'Correção da descrição para parcela 3/10'
             )
             AND 1 = (
               SELECT count(*) FROM "PagamentoFinanceiro" vigente
               WHERE vigente."empresaId" = 3 AND vigente."lancamentoId" = 185
                 AND vigente."estornadoEm" IS NULL AND vigente.valor = 4000
-                AND vigente."dataPagamento"::date = DATE '2026-12-10'
+                AND vigente."pagamentofinanceiroid" = 123
             ))
         )
       FOR UPDATE OF p
