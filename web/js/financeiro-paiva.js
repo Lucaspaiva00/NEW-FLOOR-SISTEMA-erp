@@ -135,6 +135,8 @@ function iniciarDre(painel) {
     const pendentes = dados.pendentesCaixa || [];
     const somar = (tipo, estorno) => movimentos.filter(m => m.tipo === tipo && m.estorno === estorno)
       .reduce((total, m) => total + Math.abs(m.valor), 0);
+    const saldoPendente = tipo => pendentes.filter(m => m.tipo === tipo)
+      .reduce((total, m) => total + m.valor, 0);
     const periodo = mes.value.split('-').reverse().join('/');
     const moedaLinha = m => dinheiro(m.tipo === 'SAIDA' && !m.pendente ? -m.valor : m.valor);
     const dataBr = data => escapar(data?.split('-').reverse().join('/'));
@@ -152,6 +154,8 @@ function iniciarDre(painel) {
     caixa.innerHTML = `<div class="dre-resumo">
       ${indicador('Recebimentos registrados', somar('ENTRADA', false), 'Estornos: ' + dinheiro(somar('ENTRADA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.recebido))}
       ${indicador('Pagamentos registrados', somar('SAIDA', false), 'Estornos: ' + dinheiro(somar('SAIDA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.pago))}
+      ${indicador('A receber em aberto', saldoPendente('ENTRADA'), 'Vencimentos do mês selecionado')}
+      ${indicador('A pagar em aberto', saldoPendente('SAIDA'), 'Vencimentos do mês selecionado')}
       ${indicador('Pessoal pago, líquido', dados.caixa.pessoal)}
       ${indicador('Variação registrada no caixa', dados.caixa.recebido - dados.caixa.pago, 'Baixas e estornos registrados')}
     </div>
