@@ -1,0 +1,72 @@
+import prisma from "../prisma";
+
+export async function corrigirBaixasImportadasPaiva() {
+  return prisma.$transaction(async tx => {
+    const empresa = await tx.empresa.findFirst({
+      where: { empresaid: 3, slug: "ceo" },
+      select: { empresaid: true },
+    });
+    if (!empresa) return 0;
+
+    // Mesma ordem de bloqueio usada nas baixas do financeiro.
+    await tx.$queryRaw`
+      SELECT "lancamentofinanceiroid" FROM "LancamentoFinanceiro"
+      WHERE "empresaId" = 3 AND ("lancamentofinanceiroid" BETWEEN 361 AND 375
+        OR "lancamentofinanceiroid" IN (7, 425))
+      ORDER BY "lancamentofinanceiroid" FOR UPDATE
+    `;
+
+    const baixas = await tx.$queryRaw<{ id: number }[]>`
+      SELECT p."pagamentofinanceiroid" AS id
+      FROM "PagamentoFinanceiro" p
+      JOIN "LancamentoFinanceiro" l ON l."lancamentofinanceiroid" = p."lancamentoId"
+      WHERE p."empresaId" = 3 AND l."empresaId" = 3
+        AND l.status = 'CANCELADO' AND l."valorPago" = 0
+        AND p."estornadoEm" IS NOT NULL
+        AND (
+          (l."lancamentofinanceiroid" BETWEEN 361 AND 375
+            AND l.tipo = 'SAIDA'
+            AND l.descricao = 'Financiamento carro — parcela (pessoal) ('
+              || (l."lancamentofinanceiroid" - 360)::text || '/48)')
+          OR (l."lancamentofinanceiroid" = 7 AND l.descricao = 'Juliano (1/10)'
+            AND l.tipo = 'ENTRADA' AND p.valor = 4000
+            AND p."dataPagamento"::date = DATE '2026-10-06'
+            AND p."estornadoEm"::date = DATE '2026-12-08'
+            AND EXISTS (
+              SELECT 1 FROM "PagamentoFinanceiro" atual
+              JOIN "LancamentoFinanceiro" conta ON conta."lancamentofinanceiroid" = atual."lancamentoId"
+              WHERE atual."empresaId" = 3 AND conta."empresaId" = 3
+                AND conta."lancamentofinanceiroid" = 425 AND conta.status = 'PAGO'
+                AND atual."estornadoEm" IS NULL AND atual.valor = 4000
+                AND atual."dataPagamento"::date = DATE '2026-09-10'
+            ))
+        )
+      FOR UPDATE OF p
+    `;
+    const ids = baixas.map(baixa => baixa.id);
+    if (!ids.length) return 0;
+    const conciliadas = await tx.movimentoExtrato.count({ where: { pagamentoId: { in: ids } } });
+    if (conciliadas) throw new Error("A correção da Paiva Tech encontrou baixas vinculadas ao extrato.");
+
+    await tx.$executeRaw`
+      CREATE TABLE IF NOT EXISTS "ArquivoCorrecaoBaixaPaiva" (
+        "pagamentoId" INTEGER PRIMARY KEY,
+        "empresaId" INTEGER NOT NULL CHECK ("empresaId" = 3),
+        "registroOriginal" JSONB NOT NULL,
+        "arquivadoEm" TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    const arquivadas = await tx.$executeRaw`
+      INSERT INTO "ArquivoCorrecaoBaixaPaiva" ("pagamentoId", "empresaId", "registroOriginal")
+      SELECT p."pagamentofinanceiroid", p."empresaId", to_jsonb(p)
+      FROM "PagamentoFinanceiro" p
+      WHERE p."empresaId" = 3 AND p."pagamentofinanceiroid" = ANY(${ids}::int[])
+    `;
+    if (arquivadas !== ids.length) throw new Error("As baixas não foram arquivadas integralmente.");
+    const removidas = await tx.pagamentoFinanceiro.deleteMany({
+      where: { empresaId: 3, pagamentofinanceiroid: { in: ids } },
+    });
+    if (removidas.count !== arquivadas) throw new Error("A retirada das baixas ficou incompleta.");
+    return removidas.count;
+  });
+}
