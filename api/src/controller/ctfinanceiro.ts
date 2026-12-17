@@ -449,7 +449,8 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
     const fim = new Date(Date.UTC(ano, numeroMes, 1, 4));
     const periodo = { gte: inicio, lt: fim };
     const empresaId = req.empresaId as number;
-    const [lancamentos, pagamentos, pendentes] = await Promise.all([
+    const janelaSaidas = { gte: new Date(Date.UTC(ano, numeroMes - 1, 1)), lt: fim };
+    const [lancamentos, pagamentos, pendentes, saidas] = await Promise.all([
       prisma.lancamentoFinanceiro.findMany({
         where: { empresaId, status: { not: "CANCELADO" }, dataCompetencia: periodo },
         select: { lancamentofinanceiroid: true, descricao: true, tipo: true, valor: true,
@@ -465,6 +466,14 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
       prisma.lancamentoFinanceiro.findMany({
         where: { empresaId, status: "ABERTO", dataVencimento: periodo },
         select: { lancamentofinanceiroid: true, descricao: true, tipo: true, valor: true, valorPago: true, dataVencimento: true },
+      }),
+      prisma.lancamentoFinanceiro.findMany({
+        where: { empresaId, tipo: "SAIDA", OR: [
+          { createdAt: janelaSaidas }, { dataCompetencia: janelaSaidas }, { dataVencimento: janelaSaidas },
+        ] },
+        select: { lancamentofinanceiroid: true, descricao: true, valor: true, valorPago: true,
+          status: true, createdAt: true, dataCompetencia: true, dataVencimento: true },
+        orderBy: [{ dataVencimento: "asc" }, { lancamentofinanceiroid: "asc" }],
       }),
     ]);
 
@@ -492,6 +501,13 @@ export const dre = async (req: Request, res: Response): Promise<void> => {
 
     res.json({
       mesAnterior, caixa, movimentosCaixa,
+      saidasMes: saidas.map(saida => ({
+        id: saida.lancamentofinanceiroid, descricao: saida.descricao, status: saida.status,
+        valor: centavos(saida.valor), pago: centavos(saida.valorPago),
+        saldo: saida.status === "ABERTO" ? centavos(saldoConta(saida.valor, saida.valorPago)) : 0,
+        cadastro: dataLocal(saida.createdAt), competencia: vencimentoDia(saida.dataCompetencia),
+        vencimento: saida.dataVencimento ? vencimentoDia(saida.dataVencimento) : null,
+      })).filter(saida => [saida.cadastro, saida.competencia, saida.vencimento].some(data => data?.startsWith(mes))),
       pendentesCaixa: pendentes.flatMap(lancamento => {
         const data = vencimentoDia(lancamento.dataVencimento!);
         const saldo = centavos(saldoConta(lancamento.valor, lancamento.valorPago));

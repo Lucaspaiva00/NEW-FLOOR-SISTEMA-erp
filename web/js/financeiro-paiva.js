@@ -130,6 +130,31 @@ function iniciarDre(painel) {
     }).join('') : '<p>Nenhum lançamento neste grupo.</p>';
   }
 
+  function renderSaidas(periodo) {
+    if (!dados.saidasMes) return '';
+    const saidas = dados.saidasMes;
+    const dataBr = data => data ? escapar(data.split('-').reverse().join('/')) : '—';
+    const situacoes = { ABERTO: 'Em aberto', PAGO: 'Pago', CANCELADO: 'Cancelado' };
+    const listaAberta = Boolean(caixa.querySelector('.dre-saidas[open]'));
+    const linhas = saidas.map(saida => `<tr>
+      <td>${escapar(saida.descricao)} <small>#${Number(saida.id)}</small></td>
+      <td>${dataBr(saida.cadastro)}</td><td>${dataBr(saida.competencia)}</td><td>${dataBr(saida.vencimento)}</td>
+      <td>${situacoes[saida.status] || '—'}</td><td>${dinheiro(saida.valor)}</td><td>${dinheiro(saida.saldo)}</td>
+    </tr>`).join('');
+    return `<details class="dre-extrato dre-saidas"${listaAberta ? ' open' : ''}>
+      <summary>
+        <span class="dre-extrato-abrir">Mostrar contas a pagar do mês</span>
+        <span class="dre-extrato-fechar">Ocultar contas a pagar do mês</span>
+        <small>${periodo} · ${saidas.length} ${saidas.length === 1 ? 'registro' : 'registros'}</small>
+      </summary>
+      <p>Contas com cadastro, competência ou vencimento no mês. Inclui contas em aberto, pagas e canceladas.</p>
+      <div class="table-responsive"><table class="dre-table">
+        <thead><tr><th>Conta</th><th>Cadastro</th><th>Competência</th><th>Vencimento</th><th>Situação</th><th>Valor original</th><th>Saldo a pagar</th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="7">Nenhuma conta a pagar para este mês.</td></tr>'}</tbody>
+      </table></div>
+    </details>`;
+  }
+
   function renderCaixa() {
     const movimentos = dados.movimentosCaixa || [];
     const pendentes = dados.pendentesCaixa || [];
@@ -149,7 +174,7 @@ function iniciarDre(painel) {
           <td>${operacao}${m.estorno ? `<small>Baixa original de ${dataBr(m.dataOriginal)}${m.motivo ? ' · ' + escapar(m.motivo) : ''}</small>` : ''}</td>
           <td>${moedaLinha(m)}</td></tr>`;
       }).join('');
-    const listaAberta = Boolean(caixa.querySelector('.dre-extrato[open]'));
+    const listaAberta = Boolean(caixa.querySelector('.dre-movimentos[open]'));
     const quantidade = movimentos.length + pendentes.length;
     caixa.innerHTML = `<div class="dre-resumo">
       ${indicador('Recebimentos registrados', somar('ENTRADA', false), 'Estornos: ' + dinheiro(somar('ENTRADA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.recebido))}
@@ -159,7 +184,7 @@ function iniciarDre(painel) {
       ${indicador('Pessoal pago, líquido', dados.caixa.pessoal)}
       ${indicador('Variação registrada no caixa', dados.caixa.recebido - dados.caixa.pago, 'Baixas e estornos registrados')}
     </div>
-    <details class="dre-extrato"${listaAberta ? ' open' : ''}>
+    <details class="dre-extrato dre-movimentos"${listaAberta ? ' open' : ''}>
       <summary>
         <span class="dre-extrato-abrir">Mostrar lançamentos</span>
         <span class="dre-extrato-fechar">Ocultar lançamentos</span>
@@ -170,7 +195,7 @@ function iniciarDre(painel) {
         <thead><tr><th>Data</th><th>Lançamento</th><th>Movimento</th><th>Valor</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4">Nenhum lançamento neste mês.</td></tr>'}</tbody>
       </table></div>
-    </details>`;
+    </details>${renderSaidas(periodo)}`;
   }
 
   function render() {
