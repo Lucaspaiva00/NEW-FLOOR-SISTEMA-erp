@@ -45,8 +45,7 @@ export async function corrigirBaixasImportadasPaiva() {
               WHEN 234 THEN '2/10' WHEN 235 THEN '3/10' WHEN 185 THEN '4/10' END
             AND p.valor = 4000
             AND (p."estornadoEm" AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')::date = DATE '2026-12-16'
-            AND (p."motivoEstorno" = 'Renumeracao serie Juliano setembro'
-              OR (l."lancamentofinanceiroid" = 185 AND btrim(p."motivoEstorno") = 'Correção da descrição para parcela 3/10'))
+            AND p."motivoEstorno" = 'Renumeracao serie Juliano setembro'
             AND p."dataPagamento"::date = CASE l."lancamentofinanceiroid"
               WHEN 234 THEN DATE '2026-10-10' WHEN 235 THEN DATE '2026-11-10' WHEN 185 THEN DATE '2026-12-10' END
             AND EXISTS (
@@ -54,6 +53,23 @@ export async function corrigirBaixasImportadasPaiva() {
               WHERE atual."empresaId" = 3 AND atual."lancamentoId" = l."lancamentofinanceiroid"
                 AND atual."estornadoEm" IS NULL AND atual.valor = p.valor
                 AND atual."dataPagamento"::date = p."dataPagamento"::date
+            ))
+          OR (l."lancamentofinanceiroid" = 185 AND l.descricao = 'Juliano— parcela 4/10'
+            AND l.tipo = 'ENTRADA' AND l.status = 'PAGO' AND l."valorPago" = 4000
+            AND p.valor = 4000
+            AND btrim(p."motivoEstorno") = 'Correção da descrição para parcela 3/10'
+            AND p."pagamentofinanceiroid" = (
+              SELECT CASE WHEN count(*) = 1 THEN min(c."pagamentofinanceiroid") END
+              FROM "PagamentoFinanceiro" c
+              WHERE c."empresaId" = 3 AND c."lancamentoId" = 185 AND c.valor = 4000
+                AND c."estornadoEm" IS NOT NULL
+                AND btrim(c."motivoEstorno") = 'Correção da descrição para parcela 3/10'
+            )
+            AND 1 = (
+              SELECT count(*) FROM "PagamentoFinanceiro" vigente
+              WHERE vigente."empresaId" = 3 AND vigente."lancamentoId" = 185
+                AND vigente."estornadoEm" IS NULL AND vigente.valor = 4000
+                AND vigente."dataPagamento"::date = DATE '2026-12-10'
             ))
         )
       FOR UPDATE OF p
