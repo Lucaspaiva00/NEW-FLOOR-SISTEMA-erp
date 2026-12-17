@@ -49,7 +49,8 @@
 .financeiro-paiva #btnNovaSaida:hover,
 .financeiro-paiva #btnSincronizarFaturadas:hover { background-color: #2b537c; }
 
-.financeiro-paiva .kpi-grid { gap: 12px; margin-bottom: 20px; }
+.financeiro-paiva .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.financeiro-paiva .kpi-saldo[hidden] { display: none; }
 
 .financeiro-paiva .kpi-financeiro,
 .financeiro-paiva .finance-card {

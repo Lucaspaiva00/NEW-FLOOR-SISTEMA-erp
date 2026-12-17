@@ -21,7 +21,8 @@
     }
     preencherAnos(anoAtual);
     filtro.hidden = false;
-    painel.querySelector('#kpiSaldo').nextElementSibling.textContent = 'Saldo atual, independente do ano';
+    painel.querySelector('#kpiSaldo').closest('article').hidden = true;
+    painel.querySelector('#kpiProjetado').closest('article').querySelector('.kpi-top span').textContent = 'A receber menos a pagar';
     painel.querySelector('#kpiVencidosQtd').closest('article').querySelector('.kpi-top span').textContent = 'Vencidos até hoje';
     function atualizarRotulos() {
       const ano = seletor.value;
@@ -29,7 +30,7 @@
         painel.querySelector('#' + id).nextElementSibling.textContent = 'Em aberto · competência ' + ano;
       }
       painel.querySelector('#kpiProjetado').nextElementSibling.textContent =
-        'Saldo atual + a receber − a pagar de ' + ano;
+        'Contas em aberto · competência ' + ano;
     }
     seletor.addEventListener('change', atualizarRotulos);
     seletor.addEventListener('paiva-anos-disponiveis', evento => {
