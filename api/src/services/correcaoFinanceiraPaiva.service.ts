@@ -12,7 +12,7 @@ export async function corrigirBaixasImportadasPaiva() {
     await tx.$queryRaw`
       SELECT "lancamentofinanceiroid" FROM "LancamentoFinanceiro"
       WHERE "empresaId" = 3 AND ("lancamentofinanceiroid" BETWEEN 361 AND 375
-        OR "lancamentofinanceiroid" IN (7, 425))
+        OR "lancamentofinanceiroid" IN (7, 185, 234, 235, 425))
       ORDER BY "lancamentofinanceiroid" FOR UPDATE
     `;
 
@@ -21,15 +21,14 @@ export async function corrigirBaixasImportadasPaiva() {
       FROM "PagamentoFinanceiro" p
       JOIN "LancamentoFinanceiro" l ON l."lancamentofinanceiroid" = p."lancamentoId"
       WHERE p."empresaId" = 3 AND l."empresaId" = 3
-        AND l.status = 'CANCELADO' AND l."valorPago" = 0
         AND p."estornadoEm" IS NOT NULL
         AND (
           (l."lancamentofinanceiroid" BETWEEN 361 AND 375
-            AND l.tipo = 'SAIDA'
+            AND l.tipo = 'SAIDA' AND l.status = 'CANCELADO' AND l."valorPago" = 0
             AND l.descricao = 'Financiamento carro — parcela (pessoal) ('
               || (l."lancamentofinanceiroid" - 360)::text || '/48)')
           OR (l."lancamentofinanceiroid" = 7 AND l.descricao = 'Juliano (1/10)'
-            AND l.tipo = 'ENTRADA' AND p.valor = 4000
+            AND l.tipo = 'ENTRADA' AND p.valor = 4000 AND l.status = 'CANCELADO' AND l."valorPago" = 0
             AND p."dataPagamento"::date = DATE '2026-10-06'
             AND p."estornadoEm"::date = DATE '2026-12-08'
             AND EXISTS (
@@ -39,6 +38,21 @@ export async function corrigirBaixasImportadasPaiva() {
                 AND conta."lancamentofinanceiroid" = 425 AND conta.status = 'PAGO'
                 AND atual."estornadoEm" IS NULL AND atual.valor = 4000
                 AND atual."dataPagamento"::date = DATE '2026-09-10'
+            ))
+          OR (l."lancamentofinanceiroid" IN (234, 235, 185)
+            AND l.tipo = 'ENTRADA' AND l.status = 'PAGO' AND l."valorPago" = 4000
+            AND l.descricao = 'Juliano— parcela ' || CASE l."lancamentofinanceiroid"
+              WHEN 234 THEN '2/10' WHEN 235 THEN '3/10' WHEN 185 THEN '4/10' END
+            AND p.valor = 4000 AND p."estornadoEm"::date = DATE '2026-12-16'
+            AND (p."motivoEstorno" = 'Renumeracao serie Juliano setembro'
+              OR (l."lancamentofinanceiroid" = 185 AND p."motivoEstorno" = 'Correção da descrição para parcela 3/10'))
+            AND p."dataPagamento"::date = CASE l."lancamentofinanceiroid"
+              WHEN 234 THEN DATE '2026-10-10' WHEN 235 THEN DATE '2026-11-10' WHEN 185 THEN DATE '2026-12-10' END
+            AND EXISTS (
+              SELECT 1 FROM "PagamentoFinanceiro" atual
+              WHERE atual."empresaId" = 3 AND atual."lancamentoId" = l."lancamentofinanceiroid"
+                AND atual."estornadoEm" IS NULL AND atual.valor = p.valor
+                AND atual."dataPagamento"::date = p."dataPagamento"::date
             ))
         )
       FOR UPDATE OF p
