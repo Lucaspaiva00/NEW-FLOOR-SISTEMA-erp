@@ -147,20 +147,26 @@ function iniciarDre(painel) {
           <td>${operacao}${m.estorno ? `<small>Baixa original de ${dataBr(m.dataOriginal)}${m.motivo ? ' · ' + escapar(m.motivo) : ''}</small>` : ''}</td>
           <td>${moedaLinha(m)}</td></tr>`;
       }).join('');
+    const listaAberta = Boolean(caixa.querySelector('.dre-extrato[open]'));
+    const quantidade = movimentos.length + pendentes.length;
     caixa.innerHTML = `<div class="dre-resumo">
       ${indicador('Recebimentos registrados', somar('ENTRADA', false), 'Estornos: ' + dinheiro(somar('ENTRADA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.recebido))}
       ${indicador('Pagamentos registrados', somar('SAIDA', false), 'Estornos: ' + dinheiro(somar('SAIDA', true)) + ' · Líquido: ' + dinheiro(dados.caixa.pago))}
       ${indicador('Pessoal pago, líquido', dados.caixa.pessoal)}
       ${indicador('Variação registrada no caixa', dados.caixa.recebido - dados.caixa.pago, 'Baixas e estornos registrados')}
     </div>
-    <div class="dre-extrato">
-      <h3>Lançamentos do fluxo · ${periodo}</h3>
+    <details class="dre-extrato"${listaAberta ? ' open' : ''}>
+      <summary>
+        <span class="dre-extrato-abrir">Mostrar lançamentos</span>
+        <span class="dre-extrato-fechar">Ocultar lançamentos</span>
+        <small>${periodo} · ${quantidade} ${quantidade === 1 ? 'registro' : 'registros'}</small>
+      </summary>
       <p>Baixas e estornos pela data do registro financeiro. Pendências pelo vencimento, fora da variação de caixa.</p>
       <div class="table-responsive"><table class="dre-table">
         <thead><tr><th>Data</th><th>Lançamento</th><th>Movimento</th><th>Valor</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="4">Nenhum lançamento neste mês.</td></tr>'}</tbody>
       </table></div>
-    </div>`;
+    </details>`;
   }
 
   function render() {
