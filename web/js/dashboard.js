@@ -44,6 +44,15 @@ function configurarDashboardPaiva() {
     const empresa = window.__empresaAtual;
     if (painelPaiva || Number(empresa?.empresaid) !== 3 || empresa?.slug !== "ceo") return;
     painelPaiva = true;
+    document.body.classList.add("dashboard-paiva");
+    document.getElementById("dashboardPipeline").hidden = true;
+    document.querySelector(".hero-title").textContent = "Visão geral da Paiva Tech";
+    document.querySelector(".hero-description").textContent = "Acompanhe o resultado financeiro, os compromissos e as propostas.";
+    const acoes = document.querySelector(".hero-actions");
+    for (const [pagina, nome] of [["financeiro.html", "Abrir financeiro"], ["fiscal.html", "Emitir NFS-e"]]) {
+        const link = Object.assign(document.createElement("a"), { href: pagina, textContent: nome, className: "hero-btn secondary" });
+        acoes.append(link);
+    }
     anoSelecionado = anoAtualPaiva;
     const filtros = document.getElementById("dashboardPeriodoPaiva");
     const ano = document.getElementById("dashboardAno");
@@ -186,7 +195,7 @@ async function carregarDados() {
         prepararAnos();
         atualizarKPIs();
 
-        renderizarPipeline();
+        if (!painelPaiva) renderizarPipeline();
 
         renderizarAgenda();
 

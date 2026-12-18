@@ -55,10 +55,14 @@ export default async (req: Request, res: Response, next: NextFunction): Promise<
 
     if (req.empresaId) {
       let empresa;
-      try { empresa = await prisma.empresa.findUnique({where:{empresaid:req.empresaId},select:{configuracaoSistema:true}}); }
+      try { empresa = await prisma.empresa.findUnique({where:{empresaid:req.empresaId},select:{configuracaoSistema:true,slug:true}}); }
       catch { res.status(503).json({error:"Não foi possível carregar o perfil da empresa."}); return; }
       if (!empresa) { res.status(403).json({error:"Empresa não encontrada"}); return; }
       req.configuracaoSistema = resolverConfiguracao(empresa.configuracaoSistema);
+      if (req.empresaId === 3 && empresa.slug === "ceo") {
+        req.configuracaoSistema.modulos.fiscal = true;
+        req.configuracaoSistema.certificadoA1 = true;
+      }
       const rota = req.path.split("/")[1];
       const modulo = rota === "colunas-kanban" || rota === "observacoes" ? "propostas" : rota;
       if(req.configuracaoSistema.modulos[modulo] === false) { res.status(403).json({error:"Módulo desabilitado para esta empresa"}); return; }

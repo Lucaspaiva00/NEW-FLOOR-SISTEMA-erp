@@ -2,7 +2,7 @@ import {sendEmail} from '../services/email.service';
 import {gerarDanfseSba} from '../services/danfseSba.service';
 import {lerRetornoSefinSba} from '../services/sefinTransmissaoSba.service';
 import {cancelarProducaoNacional,consultarCancelamentoNacional} from './ctcancelamentoSba';
-import {notaDiretaNewFloor,emissoraNewFloorNacional} from '../services/nfseDiretaNewFloor.service';
+import {notaDiretaNacional,emissoraNewFloorNacional,emissoraPaivaNacional,CNPJ_PAIVA_TECH} from '../services/nfseDiretaNewFloor.service';
 import {montarDpsProducaoNewFloor} from '../services/dpsProducaoSba.service';
 import {prepararProducaoNacional,transmitirProducaoNacional,consultarProducaoNacional,xmlAutorizadoProducaoNacional,pdfAutorizadoProducaoNacional} from './ctproducaoSba';
 import { notaElegivelSantander } from "../services/santanderBoleto.service";
@@ -64,6 +64,7 @@ function semTokens(empresa: any) {
   return {
     ...safe,
     portalNacionalNewFloor: process.env.NFSE_NEW_FLOOR_PORTAL_NACIONAL === "true" && emissoraNewFloorNacional(empresa),
+    portalNacionalPaiva: emissoraPaivaNacional(empresa),
     temCertificado: Boolean(certificadoCriptografado),
     temTokenHomologacao: Boolean(tokenHomologacao),
     temTokenProducao: Boolean(tokenProducao),
@@ -80,6 +81,20 @@ function empresaDataSba(body: any, existente?: any) {
     tokenHomologacao: null,
     tokenProducao: null,
   };
+}
+
+function validarNotaPaiva(req: Request) {
+  if (req.empresaId !== 3) return;
+  if (req.body.tipo !== "NFSE") {
+    throw Object.assign(Error("A Paiva Tech emite somente NFS-e de serviços."), { statusCode: 422 });
+  }
+}
+
+function empresaDataPaiva(body: any, existente?: any) {
+  if (String(body.cnpj || "").replace(/\D/g, "") !== CNPJ_PAIVA_TECH) {
+    throw Object.assign(Error("Informe o CNPJ da Paiva Tech para cadastrar a emissora."), { statusCode: 422 });
+  }
+  return empresaDataSba(body, existente);
 }
 
 function empresaData(body: any, existente?: any) {
@@ -446,13 +461,13 @@ export const criarEmpresa = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const data = req.configuracaoSistema?.perfil === "SBA"
+    const data = req.empresaId === 3 ? empresaDataPaiva(req.body) : req.configuracaoSistema?.perfil === "SBA"
       ? empresaDataSba(req.body) : empresaData(req.body);
     const empresa = await prisma.empresaFiscal.create({ data: { empresaId: req.empresaId as number, ...data } });
     res.status(201).json(semTokens(empresa));
   } catch (error: any) {
     console.error(error);
-    res.status(500).json({ error: error.message || "Erro ao cadastrar empresa fiscal." });
+    res.status(error.statusCode || 500).json({ error: error.message || "Erro ao cadastrar empresa fiscal." });
   }
 };
 
@@ -470,12 +485,12 @@ export const atualizarEmpresa = async (req: Request, res: Response): Promise<voi
 
     const empresa = await prisma.empresaFiscal.update({
       where: { empresafiscalid: id },
-      data: req.configuracaoSistema?.perfil === "SBA" ? empresaDataSba(req.body, existente) : empresaData(req.body, existente),
+      data: empresaId === 3 ? empresaDataPaiva(req.body, existente) : req.configuracaoSistema?.perfil === "SBA" ? empresaDataSba(req.body, existente) : empresaData(req.body, existente),
     });
     res.json(semTokens(empresa));
   } catch (error: any) {
     console.error(error);
-    res.status(500).json({ error: error.message || "Erro ao atualizar empresa fiscal." });
+    res.status(error.statusCode || 500).json({ error: error.message || "Erro ao atualizar empresa fiscal." });
   }
 };
 
@@ -581,7 +596,7 @@ export const buscarNota = async (req: Request, res: Response): Promise<void> => 
     const boletoSantander = habilitaBoleto ? await prisma.boletoSantander.findUnique({
       where: { notaId: nota.notafiscalid }, select: resumoBoletoSantander,
     }) : undefined;
-    res.json({ ...nota, empresa: undefined, portalNacional: notaDiretaNewFloor(nota), preparaPortalNacional: notaDiretaNewFloor(nota,true), payloadExtra, empresaFiscal: semTokens(nota.empresaFiscal),
+    res.json({ ...nota, empresa: undefined, portalNacional: notaDiretaNacional(nota), preparaPortalNacional: notaDiretaNacional(nota,true), payloadExtra, empresaFiscal: semTokens(nota.empresaFiscal),
       ...(habilitaBoleto ? { santanderSandbox: { boleto: boletoSantander, valor: nota.valorTotal.toFixed(2) } } : {}),
     });
   } catch (error) {
@@ -609,10 +624,14 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
     }
 
     const tipoPedido = req.query.tipoNota;
-    const tipoNota = req.empresaId === 2 && req.configuracaoSistema?.perfil === "SBA"
+    const tipoNota = req.empresaId === 3 ? "NFSE" : req.empresaId === 2 && req.configuracaoSistema?.perfil === "SBA"
       && (tipoPedido === "NFE" || tipoPedido === "NFSE") ? tipoPedido : undefined;
     if (tipoNota === "NFE" && (!proposta.itens.length || proposta.itens.some(item => !item.servico?.dadosMaterial))) {
       res.status(422).json({ error: "Para preparar NF-e de materiais, vincule cada item da proposta a um material no catálogo. Propostas com serviços e materiais precisam ter o faturamento fiscal separado." });
+      return;
+    }
+    if (req.empresaId === 3 && proposta.itens.some(item => item.servico?.dadosMaterial)) {
+      res.status(422).json({ error: "A Paiva Tech emite somente NFS-e. Importe uma proposta de serviços." });
       return;
     }
     if (tipoNota === "NFSE" && proposta.itens.some(item => item.servico?.dadosMaterial)) {
@@ -652,6 +671,7 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
 
 export const criarNota = async (req: Request, res: Response): Promise<void> => {
   try {
+    validarNotaPaiva(req);
     const empresaId = req.empresaId as number;
     const cliente = await obterCliente(req.body, empresaId);
     const empresaFiscalId = intOr(req.body.empresaFiscalId);
@@ -708,6 +728,7 @@ export const criarNota = async (req: Request, res: Response): Promise<void> => {
 
 export const atualizarNota = async (req: Request, res: Response): Promise<void> => {
   try {
+    validarNotaPaiva(req);
     const id = intOr(req.params.id);
     const empresaId = req.empresaId as number;
     const atual = await prisma.notaFiscal.findFirst({ where: { notafiscalid: id, empresaId } });
@@ -809,7 +830,7 @@ export const conferirNota = async(req:Request,res:Response)=>{
    }catch(e:any){res.status(422).json({error:e.message||"Não foi possível conferir a DPS SBA."});}
    return;
  }
- try{const nota=await notaCompleta(intOr(req.params.id),req.empresaId!);if(!nota){res.status(404).json({error:'Nota fiscal não encontrada.'});return;}if(notaDiretaNewFloor(nota,true)){
+ try{const nota=await notaCompleta(intOr(req.params.id),req.empresaId!);if(!nota){res.status(404).json({error:'Nota fiscal não encontrada.'});return;}if(notaDiretaNacional(nota,true)){
    try{
     const dps=montarDpsProducaoNewFloor(nota);
     res.json({podeEmitir:!dps.pendencias.length,erros:dps.pendencias,avisos:[],portalNacional:true});
@@ -824,6 +845,9 @@ export const emitirNota = async (req: Request, res: Response): Promise<void> => 
    res.status(422).json({error:"Para NFS-e SBA use Emitir NFS-e em produção ou Transmitir em homologação. NF-e via SIEG ainda em preparação. Nenhum documento foi transmitido à Focus."});
    return;
  }
+ if (req.empresaId === 3 && !["ADMIN", "SUPER_ADMIN", "FINANCEIRO"].includes(req.usuario?.role || "")) {
+   res.status(403).json({error:"A emissão de NFS-e exige acesso administrativo ou financeiro."}); return;
+ }
  const id=intOr(req.params.id),empresaId=req.empresaId!;let envioIniciado=false;
  try{
   const nota=await notaCompleta(id,empresaId);
@@ -836,7 +860,10 @@ export const emitirNota = async (req: Request, res: Response): Promise<void> => 
      nota.empresaFiscal.ambiente==='PRODUCAO'){
     res.status(409).json({error:'A proposta já está registrada como faturada fora do ERP. Revise o faturamento externo antes de emitir outra nota em produção.'});return;
   }
-  if(notaDiretaNewFloor(nota,true))return transmitirProducaoNacional(req,res,nota);
+  if(notaDiretaNacional(nota,true))return transmitirProducaoNacional(req,res,nota);
+  if(empresaId === 3) {
+    res.status(422).json({error:"Configure a emissora da Paiva Tech para NFS-e pelo Portal Nacional."});return;
+  }
   const conferencia=conferirNotaFiscal(nota);
   if(!conferencia.podeEmitir){res.status(422).json({error:'Corrija os dados antes de emitir.',detalhes:conferencia});return;}
   const reservar=async(tx:Prisma.TransactionClient)=>{
@@ -877,7 +904,7 @@ export const enviarEmailsNewFloor = async (req: Request, res: Response): Promise
   if(nota.status!=='AUTORIZADA'){res.status(400).json({error:'A nota precisa estar autorizada para enviar cópias.'});return;}
   const emails=String(nota.destinatarioEmail||'').split(';').map(e=>e.trim()).filter(Boolean);
   if(!emails.length){res.status(400).json({error:'Cadastre ao menos um e-mail na nota.'});return;}
-  if(notaDiretaNewFloor(nota)){
+  if(notaDiretaNacional(nota)){
    const doc=lerRetornoSefinSba({httpStatus:200,data:nota.retornoProvedor},(nota.payloadEnviado as any).idDps,"PRODUCAO");
    if(!doc.xml||doc.chave!==nota.chave){res.status(422).json({error:'Consulte a nota para recuperar o XML autorizado.'});return;}
    const pdf=await gerarDanfseSba(doc.xml,doc.chave,false);
@@ -907,7 +934,7 @@ export const consultarNota = async (req: Request, res: Response): Promise<void> 
       res.status(404).json({ error: "Nota fiscal não encontrada." });
       return;
     }
-    if(notaDiretaNewFloor(nota)){
+    if(notaDiretaNacional(nota)){
       if(nota.eventos.some((e:{tipo:string,status:string})=>e.tipo==='SBA_CANCELAMENTO'&&e.status==='PENDENTE'))return consultarCancelamentoNacional(req,res,nota);
       return consultarProducaoNacional(req,res,nota);
     }
@@ -956,7 +983,7 @@ export const cancelarNota = async (req: Request, res: Response): Promise<void> =
       res.status(404).json({ error: "Nota fiscal não encontrada." });
       return;
     }
-    if(notaDiretaNewFloor(nota))return cancelarProducaoNacional(req,res,nota);
+    if(notaDiretaNacional(nota))return cancelarProducaoNacional(req,res,nota);
     if (nota.status !== "AUTORIZADA") {
       res.status(400).json({ error: "Somente documento autorizado pode ser cancelado." });
       return;
@@ -1057,7 +1084,7 @@ export const cartaCorrecaoNota = async (req: Request, res: Response): Promise<vo
 
 export const baixarDocumentoNewFloor = async(req:Request,res:Response):Promise<void>=>{
  const nota=await notaCompleta(intOr(req.params.id),req.empresaId!);
- if(!notaDiretaNewFloor(nota)){res.status(404).json({error:'Documento nacional não encontrado.'});return;}
+ if(!notaDiretaNacional(nota)){res.status(404).json({error:'Documento nacional não encontrado.'});return;}
  if(!['pdf','xml'].includes(String(req.params.formato))){res.sendStatus(404);return;}
  const gerar=req.params.formato==='pdf'?pdfAutorizadoProducaoNacional:xmlAutorizadoProducaoNacional;
  await gerar(req,res,nota);
@@ -1065,6 +1092,6 @@ export const baixarDocumentoNewFloor = async(req:Request,res:Response):Promise<v
 
 export const prepararDocumentoNewFloor = async(req:Request,res:Response):Promise<void>=>{
  const nota=await notaCompleta(intOr(req.params.id),req.empresaId!);
- if(!notaDiretaNewFloor(nota,true)){res.status(404).json({error:'Rascunho nacional não encontrado.'});return;}
+ if(!notaDiretaNacional(nota,true)){res.status(404).json({error:'Rascunho nacional não encontrado.'});return;}
  await prepararProducaoNacional(req,res,nota);
 };

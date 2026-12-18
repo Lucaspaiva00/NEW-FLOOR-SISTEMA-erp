@@ -15,6 +15,20 @@ export function notaDiretaNewFloor(nota: any, nova = false) {
   return nova && process.env.NFSE_NEW_FLOOR_PORTAL_NACIONAL === "true" && !nota.payloadEnviado;
 }
 
+export const CNPJ_PAIVA_TECH = "47051253000158";
+
+export function emissoraPaivaNacional(emissora: any) {
+  return emissora?.empresaId === 3 && digits(emissora.cnpj) === CNPJ_PAIVA_TECH &&
+    emissora.padraoNfse === "NACIONAL" && emissora.provedor === "PORTAL_NACIONAL_DIRETO";
+}
+
+export function notaDiretaNacional(nota: any, nova = false) {
+  if (notaDiretaNewFloor(nota, nova)) return true;
+  if (nota?.empresaId !== 3 || nota.empresa?.slug !== "ceo" ||
+      nota.tipo !== "NFSE" || !emissoraPaivaNacional(nota.empresaFiscal)) return false;
+  return nota.payloadEnviado?.provedor === PROVEDOR_SEFIN || (nova && !nota.payloadEnviado);
+}
+
 export function dadosDpsNewFloor(nota: any) {
   const antigo = buildFocusPayload(nota);
   const extra = nota.payloadExtra || {};

@@ -1,9 +1,9 @@
 .financeiro-paiva {
   --fin-bg: #f3f6fa;
   --fin-border: #dfe7f0;
-  --fin-text: #142741;
-  --fin-muted: #4d617a;
-  --paiva-accent: #22589f;
+  --fin-text: #0f172a;
+  --fin-muted: #475569;
+  --paiva-accent: #334155;
   --paiva-shadow: 0 2px 7px rgb(20 39 65 / 5%);
   padding: clamp(20px, 3vw, 38px);
 }
@@ -14,7 +14,7 @@
   margin-bottom: 20px;
   padding: clamp(20px, 3vw, 32px);
   border-radius: 18px;
-  background: linear-gradient(115deg, #10243f, #1d4976);
+  background: linear-gradient(115deg, #020617 0%, #0f172a 50%, #1e293b 100%);
 }
 
 .financeiro-paiva .financeiro-eyebrow { display: none; }
@@ -26,28 +26,28 @@
   letter-spacing: -.035em;
 }
 
-.financeiro-paiva .financeiro-header p { color: #dbe9fa; font-size: .88rem; }
+.financeiro-paiva .financeiro-header p { color: #e2e8f0; font-size: .88rem; }
 .financeiro-paiva .financeiro-actions { align-items: center; }
 .financeiro-paiva .financeiro-actions .btn { min-height: 40px; white-space: normal; }
 
 .financeiro-paiva #btnNovaEntrada {
-  --bs-btn-color: #142741;
+  --bs-btn-color: #0f172a;
   --bs-btn-bg: #fff;
   --bs-btn-border-color: #fff;
-  --bs-btn-hover-color: #142741;
-  --bs-btn-hover-bg: #dcecff;
-  --bs-btn-hover-border-color: #dcecff;
+  --bs-btn-hover-color: #0f172a;
+  --bs-btn-hover-bg: #e2e8f0;
+  --bs-btn-hover-border-color: #e2e8f0;
 }
 
 .financeiro-paiva #btnNovaSaida,
 .financeiro-paiva #btnSincronizarFaturadas {
   background-color: transparent;
   color: #fff;
-  border: 1px solid #8ba8c7 !important;
+  border: 1px solid #64748b !important;
 }
 
 .financeiro-paiva #btnNovaSaida:hover,
-.financeiro-paiva #btnSincronizarFaturadas:hover { background-color: #2b537c; }
+.financeiro-paiva #btnSincronizarFaturadas:hover { background-color: #334155; }
 
 .financeiro-paiva .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
 .financeiro-paiva .kpi-saldo[hidden] { display: none; }
@@ -195,7 +195,7 @@
   border-radius: 12px;
   background: #f5f8fc;
 }
-.financeiro-paiva .dre-indicador.dre-resultado { background: #142d4b; color: #fff; }
+.financeiro-paiva .dre-indicador.dre-resultado { background: #0f172a; color: #fff; }
 .financeiro-paiva .dre-indicador span { font-size: .78rem; font-weight: 650; }
 .financeiro-paiva .dre-indicador strong { font-size: clamp(.95rem, 1.6vw, 1.31rem); font-variant-numeric: tabular-nums; }
 .financeiro-paiva .dre-indicador small { opacity: .9; }
@@ -203,7 +203,7 @@
 .financeiro-paiva .dre-table { width: 100%; font-size: .88rem; }
 .financeiro-paiva .dre-table :is(td, th) { padding: 9px 8px; border-bottom: 1px solid var(--fin-border); }
 .financeiro-paiva .dre-table :is(td, th):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
-.financeiro-paiva .dre-table tbody tr:last-child { font-weight: 750; background-color: #edf4fc; }
+.financeiro-paiva .dre-table tbody tr:last-child { font-weight: 750; background-color: #f1f5f9; }
 .financeiro-paiva .dre-table button {
   border: 0;
   background: none;
@@ -258,7 +258,7 @@
 .financeiro-paiva .dre-table { max-width: 1000px; }
 .financeiro-paiva .dre-table :is(td, th) { padding-block: 8px; }
 .financeiro-paiva .dre-table :is(td, th):nth-child(2) { background-color: #f5f8fd; font-weight: 700; }
-.financeiro-paiva .dre-table tbody tr:last-child :nth-child(2) { background-color: #e0edfa; }
+.financeiro-paiva .dre-table tbody tr:last-child :nth-child(2) { background-color: #e2e8f0; }
 
 .financeiro-paiva .paiva-fin-nav:not([hidden]) { display: inline-flex; flex-wrap: wrap; margin-bottom: 16px; }
 .financeiro-paiva .paiva-fin-nav button { min-height: 40px; }

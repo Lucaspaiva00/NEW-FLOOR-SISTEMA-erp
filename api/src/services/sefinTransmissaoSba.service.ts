@@ -1,4 +1,4 @@
-import {notaDiretaNewFloor} from './nfseDiretaNewFloor.service';
+import {notaDiretaNacional} from './nfseDiretaNewFloor.service';
 import {createDecipheriv,hkdfSync} from 'node:crypto';
 import {request} from 'node:https';
 import {gunzipSync} from 'node:zlib';
@@ -26,10 +26,10 @@ export function validarDestinoSba(nota:any,permitirProducao=false){
 }
 
 export function validarDestinoNewFloor(nota:any){
- if (!notaDiretaNewFloor(nota,true) || nota.empresa?.slug !== 'new-floor')
+ if (!notaDiretaNacional(nota,true) || !['new-floor','ceo'].includes(nota.empresa?.slug))
   throw erro('Emissão direta indisponível para esta emissora.',403);
  if ((nota.ambienteEmissao || nota.empresaFiscal.ambiente) !== 'PRODUCAO')
-  throw erro('A emissão nacional da New Floor exige ambiente de produção.');
+  throw erro('A emissão direta neste fluxo exige ambiente de produção.');
  const serie = Number(nota.empresaFiscal.serieNfse);
  if (!Number.isInteger(serie) || serie < 1 || serie > 49999)
   throw erro('Informe uma série DPS da faixa de aplicativo próprio (1 a 49999).');

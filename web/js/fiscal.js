@@ -300,6 +300,30 @@
       </tr>`).join("");
   }
 
+  function perfilPaivaFiscal() {
+    return Number(window.__empresaAtual?.empresaid) === 3 && window.__empresaAtual?.slug === "ceo";
+  }
+
+  window.addEventListener("configuracao-sistema", () => {
+    if (!perfilPaivaFiscal()) return;
+    document.querySelector(".fiscal-topbar h1").textContent = "NFS-e";
+    $("btnNovaNota").textContent = "+ Nova NFS-e";
+    const ajuda = document.querySelector(".fiscal-topbar p");
+    ajuda.textContent = "Notas fiscais de serviço pelo Portal Nacional. Para a primeira emissão, cadastre a emissora e o certificado A1.";
+    document.querySelector('[data-fiscal-tab="recebidas"]').hidden = true;
+    for (const seletor of document.querySelectorAll('select option[value="NFE"]')) {
+      seletor.disabled = true;
+      seletor.hidden = true;
+    }
+    for (const id of ["efTokenHomologacao", "efTokenProducao"]) $(id).closest(".col-md-6").hidden = true;
+    const tituloNfe = [...$("formEmpresaFiscal").querySelectorAll(".fiscal-section-title")]
+      .find(titulo => titulo.textContent.trim() === "Padrões NF-e");
+    if (tituloNfe) {
+      tituloNfe.hidden = true;
+      tituloNfe.nextElementSibling.hidden = true;
+    }
+  });
+
   function aplicarDefaultsGenericos() {
     // Preenche só o que é um padrão razoável pra QUALQUER empresa nova
     // (não dado específico de nenhum cliente).
@@ -311,6 +335,11 @@
     $("efRegimeEspecialNfse").value = "0";
     $("efOptanteSimples").checked = true;
     $("efAtivo").checked = true;
+    if (perfilPaivaFiscal()) {
+      $("efProvedor").value = "PORTAL_NACIONAL_DIRETO";
+      $("efCnpj").value = "47051253000158";
+      $("efOptanteSimples").checked = false;
+    }
   }
 
   function abrirNovaEmpresa() {
@@ -554,7 +583,7 @@
   }
 
   function atualizarCamposPortalNacional() {
-    const ativo = $("nfTipo").value === "NFSE" && empresaSelecionada()?.portalNacionalNewFloor;
+    const ativo = $("nfTipo").value === "NFSE" && (empresaSelecionada()?.portalNacionalNewFloor || empresaSelecionada()?.portalNacionalPaiva);
     for (const id of ["nfSerie", "nfDestIe", "nfIndicadorIe", "nfCnaeServico", "nfValorProdutos", "nfValorFrete", "nfValorSeguro", "nfValorOutras"]) {
       const input = $(id);
       input.closest("div").hidden = Boolean(ativo) && (input.value === "" || Number(input.value) === 0 ||
@@ -567,6 +596,7 @@
   }
 
   function atualizarTipoNota() {
+    if (perfilPaivaFiscal()) $("nfTipo").value = "NFSE";
     const tipo = $("nfTipo").value;
     $("blocoNfe").classList.toggle("d-none", tipo !== "NFE");
     $("blocoNfse").classList.toggle("d-none", tipo !== "NFSE");
@@ -1390,7 +1420,7 @@ function habilitarCadastroCertificadoFiscal(){
  const anchor=form.querySelector("#efTokenProducao")?.closest(".row");
  if(!anchor||document.getElementById("certificadoA1"))return;
  const section=document.createElement("section");section.className="fiscal-certificate-section";
- section.innerHTML='<div class="certificate-heading"><div class="certificate-mark" aria-hidden="true">A1</div><div><h3>Certificado digital</h3><p>Envie o arquivo da empresa emissora e informe a senha.</p></div><span class="certificate-badge">Criptografado</span></div><div class="row g-3"><div class="col-md-7"><label for="certificadoA1">Arquivo do certificado</label><input id="certificadoA1" type="file" accept=".pfx,.p12" class="form-control"><small>Formato PFX ou P12 · máximo 1 MB</small></div><div class="col-md-5"><label for="senhaCertificadoA1">Senha do certificado</label><input id="senhaCertificadoA1" type="password" autocomplete="new-password" placeholder="Informe a senha do arquivo" class="form-control"><small>A senha é armazenada com criptografia.</small></div></div><p class="certificate-note">O envio salva o certificado neste sistema. A configuração no provedor Focus continua separada.</p>';
+ section.innerHTML='<div class="certificate-heading"><div class="certificate-mark" aria-hidden="true">A1</div><div><h3>Certificado digital</h3><p>Envie o arquivo da empresa emissora e informe a senha.</p></div><span class="certificate-badge">Criptografado</span></div><div class="row g-3"><div class="col-md-7"><label for="certificadoA1">Arquivo do certificado</label><input id="certificadoA1" type="file" accept=".pfx,.p12" class="form-control"><small>Formato PFX ou P12 · máximo 1 MB</small></div><div class="col-md-5"><label for="senhaCertificadoA1">Senha do certificado</label><input id="senhaCertificadoA1" type="password" autocomplete="new-password" placeholder="Informe a senha do arquivo" class="form-control"><small>A senha é armazenada com criptografia.</small></div></div><p class="certificate-note">O certificado é armazenado de forma criptografada e vinculado à empresa emissora.</p>';
  anchor.after(section);
 }
 window.addEventListener("configuracao-sistema",({detail:c})=>{

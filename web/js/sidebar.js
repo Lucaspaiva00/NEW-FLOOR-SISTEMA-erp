@@ -386,6 +386,10 @@ function aplicarPerfilEmpresa(c) {
   }
  }
  const {empresaid,slug}=window.__empresaAtual||{};
+ if (Number(empresaid) === 3 && slug === 'ceo') {
+  c = { ...c, modulos: { ...c.modulos, fiscal: true }, certificadoA1: true };
+  garantirLinkFiscal();
+ }
  const somentePropostas=(Number(empresaid)===5&&slug==='construarty')||(Number(empresaid)===3&&slug==='ceo');
  for(const [pagina,nome] of [['fornecedores','Fornecedores'],['compras','Compras']]){
   if(menu&&!menu.querySelector(`a[href="${pagina}.html"]`)){const link=document.createElement('a');link.href=pagina+'.html';link.textContent=nome;menu.querySelector('a[href="clientes.html"]')?.after(link);}

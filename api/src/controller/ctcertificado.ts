@@ -45,7 +45,7 @@ export async function upload(req:Request,res:Response):Promise<void>{
  try{const emissora=await prisma.empresaFiscal.findFirst({where:{empresafiscalid:id,empresaId:req.empresaId as number}});if(!emissora){res.status(404).json({error:"Empresa emissora não encontrada"});return;}
  const {arquivo,senha,nome}=req.body;
  if(typeof nome!=="string"||!/^.+\.(pfx|p12)$/i.test(nome))throw new Error("Selecione um arquivo PFX ou P12");
- if(req.empresaId===1){const pfx=validarCertificadoA1Sba(arquivo,senha);try{validarTitularCertificadoA1(pfx,senha,emissora.cnpj);}finally{pfx.fill(0);}}
+ if(req.empresaId===1||req.empresaId===3){const pfx=validarCertificadoA1Sba(arquivo,senha);try{validarTitularCertificadoA1(pfx,senha,emissora.cnpj);}finally{pfx.fill(0);}}
  else if(req.configuracaoSistema?.perfil==="SBA")validarCertificadoA1Sba(arquivo,senha);
  else validarCertificado(arquivo,senha);
  const certificadoCriptografado=criptografarCertificado(arquivo,senha,req.empresaId as number,id);
