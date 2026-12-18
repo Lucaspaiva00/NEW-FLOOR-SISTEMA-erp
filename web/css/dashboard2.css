@@ -464,6 +464,6 @@ body {
 .dashboard-paiva .dashboard-grid { gap: 18px; }
 .dashboard-paiva .hero-dashboard { padding: clamp(20px, 3vw, 34px); }
 .dashboard-paiva .hero-actions { flex-wrap: wrap; }
-.dashboard-paiva .hero-actions a { text-decoration: none; }
+.dashboard-paiva .hero-actions a { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 .dashboard-paiva #dashboardPeriodoPaiva { padding: 16px 20px; margin-bottom: 0 !important; }
 .dashboard-paiva #dashboardPeriodoPaiva label { font-weight: 650; font-size: .85rem; }
