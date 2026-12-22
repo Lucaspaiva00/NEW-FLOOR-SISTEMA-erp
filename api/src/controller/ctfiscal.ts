@@ -1,3 +1,4 @@
+import {comNfeNewFloorAssinada,montarNfeNewFloor,nfeNewFloor,transmitirNfeNewFloor} from '../services/nfeNewFloor.service';
 import {sendEmail} from '../services/email.service';
 import {gerarDanfseSba} from '../services/danfseSba.service';
 import {lerRetornoSefinSba} from '../services/sefinTransmissaoSba.service';
@@ -816,6 +817,63 @@ export const visualizarPayload = async (req: Request, res: Response): Promise<vo
   }
 };
 
+
+const PERFIL_ENVIO_NFE_NEW_FLOOR = "SEFAZ_SP_NFE_HOMOLOGACAO";
+const operadorNfeNewFloor = (req: Request) => ["ADMIN","SUPER_ADMIN","FINANCEIRO"].includes(req.usuario?.role || "");
+
+async function transmitirHomologacaoNfeNewFloor(req: Request, res: Response, nota: NonNullable<Awaited<ReturnType<typeof notaCompleta>>>) {
+  const id = nota.notafiscalid;
+  const empresaId = nota.empresaId;
+  if (!operadorNfeNewFloor(req)) {
+    res.status(403).json({error:"A transmissão exige acesso administrativo ou financeiro."});
+    return;
+  }
+  if (req.body?.confirmacao !== "EMITIR_NFE_HOMOLOGACAO" ||
+      req.body?.versaoConfirmada !== nota.updatedAt.toISOString()) {
+    res.status(409).json({error:"Atualize a nota e confirme a transmissão em homologação."});
+    return;
+  }
+  if ((nota.ambienteEmissao === "PRODUCAO" || nota.protocolo) && nota.status !== "RASCUNHO") {
+    res.status(409).json({error:"Use um rascunho novo para homologação."});
+    return;
+  }
+  const dados = montarNfeNewFloor(nota);
+  let envioIniciado = false;
+  try {
+    const retorno = await comNfeNewFloorAssinada(nota,dados,async (xml,pfx,senha)=>{
+      const claim = await prisma.notaFiscal.updateMany({
+        where:{notafiscalid:id,empresaId,updatedAt:nota.updatedAt,status:{in:["RASCUNHO","ERRO","REJEITADA"]}},
+        data:{ambienteEmissao:"HOMOLOGACAO",status:"PROCESSANDO",chave:dados.chave,
+          numero:dados.numero,serie:dados.serie,
+          payloadEnviado:{provedor:PERFIL_ENVIO_NFE_NEW_FLOOR,xml},
+          mensagemRetorno:"Transmissão iniciada em homologação."},
+      });
+      if (!claim.count) throw Object.assign(new Error("A nota foi atualizada. Reabra o documento."),{statusCode:409});
+      envioIniciado = true;
+      return transmitirNfeNewFloor(xml,dados.chave,pfx,senha);
+    });
+    const status = retorno.autorizada ? "AUTORIZADA" : retorno.rejeitada ? "REJEITADA" : "PROCESSANDO";
+    const mensagem = retorno.codigo + " · " + retorno.mensagem;
+    await prisma.$transaction([
+      prisma.notaFiscal.updateMany({where:{notafiscalid:id,empresaId,status:"PROCESSANDO",chave:dados.chave},
+        data:{status,protocolo:retorno.autorizada ? retorno.protocolo : null,
+          dataAutorizacao:retorno.autorizada ? new Date() : null, mensagemRetorno:mensagem,retornoProvedor:retorno}}),
+      prisma.eventoNotaFiscal.create({data:{notaFiscalId:id,tipo:"SEFAZ_SP_NFE_HOMOLOGACAO",status,
+        descricao:mensagem,protocolo:retorno.autorizada ? retorno.protocolo : undefined}}),
+    ]);
+    res.json(await notaCompleta(id,empresaId));
+  } catch (error:any) {
+    if (!envioIniciado) throw error;
+    await prisma.notaFiscal.updateMany({where:{notafiscalid:id,empresaId,status:"PROCESSANDO",chave:dados.chave},
+      data:{mensagemRetorno:"Envio sem confirmação. Consulte a chave na SEFAZ antes de reenviar."}}).catch(()=>undefined);
+    res.status(502).json({error:"Envio sem confirmação. Consulte a chave na SEFAZ antes de reenviar."});
+  }
+}
+
+function nfeNewFloorEnviada(nota:any) {
+  return nfeNewFloor(nota) && nota.payloadEnviado?.provedor === PERFIL_ENVIO_NFE_NEW_FLOOR;
+}
+
 export const conferirNota = async(req:Request,res:Response)=>{
  if (req.configuracaoSistema?.perfil === "SBA") {
    try{
@@ -830,7 +888,17 @@ export const conferirNota = async(req:Request,res:Response)=>{
    }catch(e:any){res.status(422).json({error:e.message||"Não foi possível conferir a DPS SBA."});}
    return;
  }
- try{const nota=await notaCompleta(intOr(req.params.id),req.empresaId!);if(!nota){res.status(404).json({error:'Nota fiscal não encontrada.'});return;}if(notaDiretaNacional(nota,true)){
+ try{const nota=await notaCompleta(intOr(req.params.id),req.empresaId!);if(!nota){res.status(404).json({error:'Nota fiscal não encontrada.'});return;}if(nfeNewFloor(nota)){
+    try {
+      if(!operadorNfeNewFloor(req)) throw new Error('A transmissão exige acesso administrativo ou financeiro.');
+      montarNfeNewFloor(nota);
+      res.json({podeEmitir:true,erros:[],avisos:['NF-e de teste. Sem valor fiscal.'],nfeHomologacao:true});
+    } catch(error:any) {
+      res.json({podeEmitir:false,erros:[error.message],avisos:[],nfeHomologacao:true});
+    }
+    return;
+  }
+  if(notaDiretaNacional(nota,true)){
    try{
     const dps=montarDpsProducaoNewFloor(nota);
     res.json({podeEmitir:!dps.pendencias.length,erros:dps.pendencias,avisos:[],portalNacional:true});
@@ -860,6 +928,7 @@ export const emitirNota = async (req: Request, res: Response): Promise<void> => 
      nota.empresaFiscal.ambiente==='PRODUCAO'){
     res.status(409).json({error:'A proposta já está registrada como faturada fora do ERP. Revise o faturamento externo antes de emitir outra nota em produção.'});return;
   }
+  if(nfeNewFloor(nota))return await transmitirHomologacaoNfeNewFloor(req,res,nota);
   if(notaDiretaNacional(nota,true))return transmitirProducaoNacional(req,res,nota);
   if(empresaId === 3) {
     res.status(422).json({error:"Configure a emissora da Paiva Tech para NFS-e pelo Portal Nacional."});return;
@@ -901,6 +970,8 @@ export const enviarEmailsNewFloor = async (req: Request, res: Response): Promise
   if(empresaId!==1){res.status(403).json({error:'Função exclusiva da New Floor.'});return;}
   const nota=await notaCompleta(intOr(req.params.id),empresaId);
   if(!nota){res.status(404).json({error:'Nota não encontrada.'});return;}
+    if(nfeNewFloorEnviada(nota)){res.status(422).json({error:"Documento de homologação sem envio por e-mail."});return;}
+
   if(nota.status!=='AUTORIZADA'){res.status(400).json({error:'A nota precisa estar autorizada para enviar cópias.'});return;}
   const emails=String(nota.destinatarioEmail||'').split(';').map(e=>e.trim()).filter(Boolean);
   if(!emails.length){res.status(400).json({error:'Cadastre ao menos um e-mail na nota.'});return;}
@@ -934,6 +1005,8 @@ export const consultarNota = async (req: Request, res: Response): Promise<void> 
       res.status(404).json({ error: "Nota fiscal não encontrada." });
       return;
     }
+    if(nfeNewFloorEnviada(nota)){res.json(nota);return;}
+
     if(notaDiretaNacional(nota)){
       if(nota.eventos.some((e:{tipo:string,status:string})=>e.tipo==='SBA_CANCELAMENTO'&&e.status==='PENDENTE'))return consultarCancelamentoNacional(req,res,nota);
       return consultarProducaoNacional(req,res,nota);
@@ -983,6 +1056,8 @@ export const cancelarNota = async (req: Request, res: Response): Promise<void> =
       res.status(404).json({ error: "Nota fiscal não encontrada." });
       return;
     }
+    if(nfeNewFloorEnviada(nota)){res.status(422).json({error:"Este documento é de homologação. O cancelamento direto ainda está indisponível."});return;}
+
     if(notaDiretaNacional(nota))return cancelarProducaoNacional(req,res,nota);
     if (nota.status !== "AUTORIZADA") {
       res.status(400).json({ error: "Somente documento autorizado pode ser cancelado." });
@@ -1044,6 +1119,8 @@ export const cartaCorrecaoNota = async (req: Request, res: Response): Promise<vo
       res.status(404).json({ error: "Nota fiscal não encontrada." });
       return;
     }
+    if(nfeNewFloorEnviada(nota)){res.status(422).json({error:"Carta de correção indisponível para este documento de homologação."});return;}
+
     if (nota.tipo !== "NFE") {
       res.status(400).json({ error: "Carta de correção está disponível somente para NF-e." });
       return;

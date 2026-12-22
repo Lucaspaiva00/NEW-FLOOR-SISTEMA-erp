@@ -1146,11 +1146,12 @@
   async function emitirNota(id) {
     const n = notaAtual?.notafiscalid === Number(id) ? notaAtual : await api(`/fiscal/notas/${id}`);
     const empresa = n.empresaFiscal;
-    const ambiente = empresa?.ambiente === "PRODUCAO" ? "PRODUÇÃO" : "HOMOLOGAÇÃO";
     const conferencia=await api(`/fiscal/notas/${id}/conferir`);
+    const producao = empresa?.ambiente === "PRODUCAO" && !conferencia.nfeHomologacao;
+    const ambiente = producao ? "PRODUÇÃO" : "HOMOLOGAÇÃO";
     if(!conferencia.podeEmitir){await Swal.fire({icon:'warning',title:'Dados fiscais pendentes',html:'<ul class="text-start">'+conferencia.erros.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>',confirmButtonText:'Voltar e corrigir'});return;}
     const conf = await Swal.fire({
-      icon: empresa?.ambiente === "PRODUCAO" ? "warning" : "question",
+      icon: producao ? "warning" : "question",
       title: `Emitir em ${ambiente}?`,
       html: `<p><strong>${esc(n.tipo === "NFE" ? "NF-e" : "NFS-e")}</strong> de ${esc(dinheiro(n.valorTotal))}</p><p>Emitente: ${esc(nomeEmpresa(empresa))}</p>${conferencia.avisos.map(a=>`<p class="small text-muted">${esc(a)}</p>`).join("")}`,
       showCancelButton: true,
@@ -1158,7 +1159,9 @@
       cancelButtonText: "Cancelar",
     });
     if (!conf.isConfirmed) return;
-    await executarAcaoNota(id, "emitir", "Enviando documento fiscal...", null, conferencia.portalNacional
+    await executarAcaoNota(id, "emitir", "Enviando documento fiscal...", null, conferencia.nfeHomologacao
+      ? { confirmacao: "EMITIR_NFE_HOMOLOGACAO", versaoConfirmada: n.updatedAt }
+      : conferencia.portalNacional
       ? { confirmacao: "EMITIR_NOTA_REAL", versaoConfirmada: n.updatedAt, valorConfirmado: n.valorTotal }
       : {});
   }

@@ -9,7 +9,7 @@ const STATUS_HOMOLOGACAO = 'https://homologacao.nfe.fazenda.sp.gov.br/ws/nfestat
 
 // ICP-Brasil v10 (raiz) e AC SOLUTI SSL EV G4, publicados em acraiz.icpbrasil.gov.br.
 // Aplicada apenas à consulta de homologação da New Floor, com validação de hostname ativa.
-const CA_SEFAZ_SP = [...rootCertificates, `-----BEGIN CERTIFICATE-----
+export const CA_SEFAZ_SP = [...rootCertificates, `-----BEGIN CERTIFICATE-----
 MIIGrDCCBJSgAwIBAgIJANLVi0S/gZNCMA0GCSqGSIb3DQEBDQUAMIGYMQswCQYD
 VQQGEwJCUjETMBEGA1UECgwKSUNQLUJyYXNpbDE9MDsGA1UECww0SW5zdGl0dXRv
 IE5hY2lvbmFsIGRlIFRlY25vbG9naWEgZGEgSW5mb3JtYWNhbyAtIElUSTE1MDMG
