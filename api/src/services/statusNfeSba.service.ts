@@ -21,13 +21,23 @@ export async function consultarStatusNfeNewFloor(emissora: any) {
   return consultarStatusNfeSp(emissora);
 }
 
+function mensagemConexaoSefaz(codigo: unknown) {
+  const seguro = typeof codigo === 'string' && /^[A-Z0-9_]{1,80}$/.test(codigo) ? codigo : 'SEM_CODIGO';
+  if (['ENOTFOUND', 'EAI_AGAIN'].includes(seguro)) return 'O servidor não conseguiu resolver o endereço da SEFAZ-SP (' + seguro + ').';
+  if (['ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH'].includes(seguro)) {
+    return 'A conexão com a SEFAZ-SP falhou (' + seguro + ').';
+  }
+  if (/SSL|TLS|CERT|SIGNATURE|VERIFY/.test(seguro)) return 'A negociação TLS com a SEFAZ-SP falhou (' + seguro + ').';
+  return 'Não foi possível estabelecer a conexão com a SEFAZ-SP em homologação (' + seguro + ').';
+}
+
 async function consultarStatusNfeSp(emissora: any) {
   const body = '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>' +
     `<nfeDadosMsg xmlns="${WSDL}"><consStatServ xmlns="${NFE}" versao="4.00">` +
     '<tpAmb>2</tpAmb><cUF>35</cUF><xServ>STATUS</xServ></consStatServ></nfeDadosMsg></soap:Body></soap:Envelope>';
 
   return comA1ConsultaNacional(emissora, (pfx, senha) => new Promise((resolve, reject) => {
-    const falha = (mensagem: string) => Object.assign(new Error(mensagem), {statusCode: 502});
+    const falha = (mensagem: string, code?: string) => Object.assign(new Error(mensagem), {statusCode: 502, code});
     const req = request(STATUS_HOMOLOGACAO, {
       method: 'POST', pfx, passphrase: senha, minVersion: 'TLSv1.2',
       headers: {
@@ -45,7 +55,7 @@ async function consultarStatusNfeSp(emissora: any) {
       res.on('error', reject);
       res.on('end', () => {
         try {
-          if (res.statusCode !== 200) throw falha('A SEFAZ-SP recusou a consulta de status.');
+          if (res.statusCode !== 200) throw falha('A SEFAZ-SP recusou a consulta de status (HTTP ' + res.statusCode + ').');
           const texto = Buffer.concat(partes).toString('utf8');
           if (/<!DOCTYPE/i.test(texto)) throw falha('Resposta da SEFAZ-SP inválida.');
           const xml = new DOMParser().parseFromString(texto, 'application/xml');
@@ -60,8 +70,8 @@ async function consultarStatusNfeSp(emissora: any) {
         }
       });
     });
-    req.setTimeout(12000, () => req.destroy(falha('A SEFAZ-SP não respondeu no tempo esperado.')));
-    req.on('error', () => reject(falha('Não foi possível estabelecer a conexão com a SEFAZ-SP em homologação.')));
+    req.setTimeout(12000, () => req.destroy(falha('A SEFAZ-SP não respondeu no tempo esperado.', 'ETIMEDOUT')));
+    req.on('error', (erro: NodeJS.ErrnoException) => reject(falha(mensagemConexaoSefaz(erro.code))));
     req.end(body);
   }));
 }
