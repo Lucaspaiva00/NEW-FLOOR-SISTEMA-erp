@@ -45,7 +45,7 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   exigir(n.naturezaOperacao && String(n.naturezaOperacao).length <= 60, 'Informe a natureza fiscal da operação.');
   exigir([n.valorFrete,n.valorSeguro,n.valorDesconto,n.valorOutrasDespesas,n.valorRetencoes]
     .every(v => cents(v) === 0), 'O teste aceita somente itens sem frete, acréscimos, descontos ou retenções.');
-  const serie = String(e.serieNfe ?? '');
+  const serie = String(n.serie || e.serieNfe || '');
   const numero = n.notafiscalid;
   exigir(/^\d{1,3}$/.test(serie) && Number(serie) <= 889, 'Configure a série da NF-e na emissora.');
   exigir(Number.isInteger(numero) && numero > 0 && numero <= 999999999, 'Numeração de homologação inválida.');
