@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import prisma from "../prisma";
-import {consultarStatusNfeSba} from "../services/statusNfeSba.service";
+import {consultarStatusNfeSba, consultarStatusNfeNewFloor} from "../services/statusNfeSba.service";
 
 /**
  * Checagem somente leitura, exclusiva da SBA. Não usa token Focus e não
@@ -82,5 +82,37 @@ export const conferirSefazSpSba = async (req: Request, res: Response): Promise<v
     res.status(status).json({error: status === 502 && !erro?.statusCode
       ? 'Não foi possível consultar a SEFAZ-SP em homologação.'
       : erro.message});
+  }
+};
+
+export const conferirSefazSpNewFloor = async (req: Request, res: Response): Promise<void> => {
+  if (req.empresaId !== 1) {
+    res.status(403).json({ error: 'Consulta disponível somente na New Floor.' });
+    return;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    res.status(400).json({ error: 'Selecione uma emissora válida.' });
+    return;
+  }
+  try {
+    if (!await prisma.empresa.findFirst({
+      where: { empresaid: 1, slug: 'new-floor', ativo: true }, select: { empresaid: true },
+    })) {
+      res.status(403).json({ error: 'Consulta disponível somente na New Floor.' });
+      return;
+    }
+    const emissora = await prisma.empresaFiscal.findFirst({
+      where: { empresafiscalid: id, empresaId: 1, ativo: true },
+    });
+    if (!emissora) {
+      res.status(404).json({ error: 'Emissora ativa não encontrada.' });
+      return;
+    }
+    const resultado = await consultarStatusNfeNewFloor(emissora);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(resultado);
+  } catch (erro: any) {
+    res.status(erro.statusCode || 502).json({ error: erro.message || 'Falha na consulta à SEFAZ-SP.' });
   }
 };

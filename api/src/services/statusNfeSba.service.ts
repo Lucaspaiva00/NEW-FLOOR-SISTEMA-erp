@@ -10,6 +10,18 @@ export async function consultarStatusNfeSba(emissora: any) {
   if (emissora.empresaId !== 2 || emissora.estado?.toUpperCase() !== 'SP') {
     throw Object.assign(new Error('Selecione uma emissora paulista da SBA.'), {statusCode: 422});
   }
+  return consultarStatusNfeSp(emissora);
+}
+
+export async function consultarStatusNfeNewFloor(emissora: any) {
+  const cnpj = String(emissora?.cnpj || '').replace(/\D/g, '');
+  if (emissora?.empresaId !== 1 || cnpj !== '46429017000160' || emissora.estado?.toUpperCase() !== 'SP') {
+    throw Object.assign(new Error('Selecione a emissora paulista da New Floor.'), {statusCode: 422});
+  }
+  return consultarStatusNfeSp(emissora);
+}
+
+async function consultarStatusNfeSp(emissora: any) {
   const body = '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>' +
     `<nfeDadosMsg xmlns="${WSDL}"><consStatServ xmlns="${NFE}" versao="4.00">` +
     '<tpAmb>2</tpAmb><cUF>35</cUF><xServ>STATUS</xServ></consStatServ></nfeDadosMsg></soap:Body></soap:Envelope>';

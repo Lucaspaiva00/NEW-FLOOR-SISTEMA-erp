@@ -624,7 +624,7 @@ export const importarProposta = async (req: Request, res: Response): Promise<voi
     }
 
     const tipoPedido = req.query.tipoNota;
-    const tipoNota = req.empresaId === 3 ? "NFSE" : req.empresaId === 2 && req.configuracaoSistema?.perfil === "SBA"
+    const tipoNota = req.empresaId === 3 ? "NFSE" : req.empresaId === 1 && tipoPedido === "NFE" ? "NFE" : req.empresaId === 2 && req.configuracaoSistema?.perfil === "SBA"
       && (tipoPedido === "NFE" || tipoPedido === "NFSE") ? tipoPedido : undefined;
     if (tipoNota === "NFE" && (!proposta.itens.length || proposta.itens.some(item => !item.servico?.dadosMaterial))) {
       res.status(422).json({ error: "Para preparar NF-e de materiais, vincule cada item da proposta a um material no catálogo. Propostas com serviços e materiais precisam ter o faturamento fiscal separado." });

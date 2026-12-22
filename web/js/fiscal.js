@@ -240,6 +240,11 @@
     if ([...$("nfCliente").options].some((o) => o.value === String(atual))) $("nfCliente").value = atual;
   }
 
+  function perfilNewFloorFiscal() {
+    return Number(window.__empresaAtual?.empresaid) === 1 && window.__empresaAtual?.slug === "new-floor";
+  }
+  window.addEventListener("configuracao-sistema", () => { if (perfilNewFloorFiscal()) renderEmpresas(); });
+
   function renderEmpresas() {
     const container = $("listaEmpresasFiscais");
     $("emptyEmpresasFiscal").classList.toggle("d-none", empresas.length > 0);
@@ -270,6 +275,7 @@
             <span class="${temTokenAmbiente ? "fiscal-token-ok" : "fiscal-token-warn"}">${temTokenAmbiente ? "● Token configurado" : "● Token do ambiente não configurado"}</span>
             <div class="d-flex gap-2">
               ${e.ativo === false ? `<span class="badge text-bg-secondary">Inativa</span>` : ""}
+              ${perfilNewFloorFiscal() && soDigitos(e.cnpj) === "46429017000160" && e.ativo !== false && ["ADMIN", "SUPER_ADMIN"].includes(usuario?.usuario?.role) ? `<button class="btn btn-sm btn-outline-secondary" type="button" data-nfe-sefaz-status="${e.empresafiscalid}">Testar SEFAZ-SP</button>` : ""}
               <button class="btn btn-sm btn-outline-danger" type="button" data-remover-empresa="${e.empresafiscalid}">Excluir</button>
             </div>
           </div>
@@ -1294,7 +1300,7 @@
     $("btnNovaNota").addEventListener("click", abrirNovaNota);
     $("formEmpresaFiscal").addEventListener("submit", salvarEmpresa);
     $("formNotaFiscal").addEventListener("submit", salvarNota);
-    $("btnImportarProposta").addEventListener("click", importarProposta);
+    $("btnImportarProposta").addEventListener("click", () => importarProposta(perfilNewFloorFiscal() && $("nfTipo").value === "NFE" ? "NFE" : undefined));
     $("btnAdicionarItemFiscal").addEventListener("click", () => adicionarItem());
     $("nfTipo").addEventListener("change", atualizarTipoNota);
     $("nfEmpresa").addEventListener("change", () => { aplicarPadroesEmpresa(); atualizarCamposPortalNacional(); });
@@ -1321,6 +1327,23 @@
     $("btnAtualizarLogs").addEventListener("click", () => carregarLogs().catch((e) => mostrarErro(e, "Erro ao carregar logs fiscais")));
 
     document.addEventListener("click", async (event) => {
+      const sefaz = event.target.closest("[data-nfe-sefaz-status]");
+      if (sefaz) {
+        sefaz.disabled = true;
+        try {
+          const status = await api("/fiscal/new-floor/nfe/sefaz-sp/status/" + Number(sefaz.dataset.nfeSefazStatus));
+          await Swal.fire({
+            icon: status.disponivel ? "success" : "warning",
+            title: "SEFAZ-SP · homologação",
+            text: status.codigo + " · " + status.mensagem + ". Esta consulta não autoriza emissão.",
+          });
+        } catch (erro) {
+          await Swal.fire({ icon: "error", title: "Consulta SEFAZ-SP", text: erro.message });
+        } finally {
+          sefaz.disabled = false;
+        }
+        return;
+      }
       const editarEmpresaBtn = event.target.closest("[data-editar-empresa]");
       if (editarEmpresaBtn) {
         event.stopPropagation();
