@@ -40,8 +40,8 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   exigir(Number(e.regimeTributario) === 1 && /^\d{12}$/.test(digits(e.inscricaoEstadual)),
     'Confira o CRT do Simples Nacional e a inscrição estadual da New Floor.');
   exigir(n.finalidadeEmissao === 1 && n.consumidorFinal === 1 && n.modalidadeFrete === 9 &&
-    n.indicadorIeDestinatario === 9 && [1,2,3,4,5,9].includes(n.presencaComprador),
-    'O teste aceita venda normal a consumidor final não contribuinte, sem frete.');
+    [1,9].includes(n.indicadorIeDestinatario) && [1,2,3,4,5,9].includes(n.presencaComprador),
+    'O teste aceita venda normal a consumidor final, sem frete.');
   exigir(n.naturezaOperacao && String(n.naturezaOperacao).length <= 60, 'Informe a natureza fiscal da operação.');
   exigir([n.valorFrete,n.valorSeguro,n.valorDesconto,n.valorOutrasDespesas,n.valorRetencoes]
     .every(v => cents(v) === 0), 'O teste aceita somente itens sem frete, acréscimos, descontos ou retenções.');
@@ -57,6 +57,9 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   const cnpj = digits(n.destinatarioCnpj);
   const cpf = digits(n.destinatarioCpf);
   exigir(/^\d{14}$/.test(cnpj) || /^\d{11}$/.test(cpf), 'Informe CNPJ ou CPF do destinatário.');
+  const ie = digits(n.destinatarioIe);
+  exigir(n.indicadorIeDestinatario !== 1 || (cnpj && /^\d{12}$/.test(ie)),
+    'Informe a inscrição estadual paulista do destinatário contribuinte.');
   const data = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Sao_Paulo',year:'numeric',
     month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
     .format(agora).replace(' ', 'T') + '-03:00';
@@ -105,7 +108,8 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
     '</ide><emit>' + tags({CNPJ:digits(e.cnpj),xNome:e.razaoSocial}) + '<enderEmit>' + emitEnd +
     '</enderEmit>' + tags({IE:digits(e.inscricaoEstadual),CRT:1}) + '</emit><dest>' +
     (cnpj ? tag('CNPJ',cnpj) : tag('CPF',cpf)) + tag('xNome',NOME_TESTE) + '<enderDest>' +
-    destEnd + '</enderDest>' + tag('indIEDest',9) + '</dest>' + itens + '<total><ICMSTot>' +
+    destEnd + '</enderDest>' + tag('indIEDest',n.indicadorIeDestinatario) +
+    (n.indicadorIeDestinatario === 1 ? tag('IE',ie) : '') + '</dest>' + itens + '<total><ICMSTot>' +
     tags({vBC:z,vICMS:z,vICMSDeson:z,vFCP:z,vBCST:z,vST:z,vFCPST:z,vFCPSTRet:z,vProd:money(total/100),
       vFrete:z,vSeg:z,vDesc:z,vII:z,vIPI:z,vIPIDevol:z,vPIS:z,vCOFINS:z,vOutro:z,vNF:money(total/100)}) +
     '</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag><tPag>90</tPag>' +
