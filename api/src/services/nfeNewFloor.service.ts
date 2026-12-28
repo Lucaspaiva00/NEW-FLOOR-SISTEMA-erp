@@ -26,6 +26,20 @@ const money = (v: unknown) => Number(v ?? 0).toFixed(2);
 const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100);
 const pad = (v: unknown, n: number) => String(v).padStart(n, '0');
 
+function ratearDesconto(desconto: number, saldos: number[], total: number) {
+  if (!desconto) return saldos.map(() => 0);
+  const divisor = BigInt(total);
+  const parcelas = saldos.map((saldo, index) => {
+    const produto = BigInt(desconto) * BigInt(saldo);
+    return {index, valor: Number(produto / divisor), resto: Number(produto % divisor)};
+  });
+  const rateio = parcelas.map(p => p.valor);
+  const centavosRestantes = desconto - rateio.reduce((soma, valor) => soma + valor, 0);
+  parcelas.sort((a, b) => b.resto - a.resto || a.index - b.index);
+  for (const {index} of parcelas.slice(0, centavosRestantes)) rateio[index]++;
+  return rateio;
+}
+
 function endereco(d: {logradouro:any,numero:any,bairro:any,municipio:any,cidade:any,uf:any,cep:any}, campo: string) {
   exigir(d.logradouro && d.numero && d.bairro && d.cidade && d.uf === 'SP' &&
     /^35\d{5}$/.test(digits(d.municipio)) && /^\d{8}$/.test(digits(d.cep)),
@@ -43,8 +57,8 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
     [1,9].includes(n.indicadorIeDestinatario) && [1,2,3,4,5,9].includes(n.presencaComprador),
     'O teste aceita venda normal a consumidor final, sem frete.');
   exigir(n.naturezaOperacao && String(n.naturezaOperacao).length <= 60, 'Informe a natureza fiscal da operação.');
-  exigir([n.valorFrete,n.valorSeguro,n.valorDesconto,n.valorOutrasDespesas,n.valorRetencoes]
-    .every(v => cents(v) === 0), 'O teste aceita somente itens sem frete, acréscimos, descontos ou retenções.');
+  exigir([n.valorFrete,n.valorSeguro,n.valorOutrasDespesas,n.valorRetencoes]
+    .every(v => cents(v) === 0), 'A homologação aceita somente notas sem frete, seguro, outras despesas ou retenções.');
   const serie = String(n.serie || e.serieNfe || '');
   const numero = n.notafiscalid;
   exigir(/^\d{1,3}$/.test(serie) && Number(serie) <= 889, 'Configure a série da NF-e na emissora.');
@@ -68,9 +82,11 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   const soma = [...base].reverse().reduce((acc, d, i) => acc + Number(d) * (2 + i % 8), 0);
   const digito = soma % 11 < 2 ? 0 : 11 - soma % 11;
   const chave = base + digito;
-  exigir(Array.isArray(n.itens) && n.itens.length > 0 && n.itens.length <= 990, 'Inclua os itens de material.');
-  let total = 0;
-  const itens = n.itens.map((i:any, index:number) => {
+  const materiais: unknown = n.itens;
+  exigir(Array.isArray(materiais) && materiais.length > 0 && materiais.length <= 990, 'Inclua os itens de material.');
+  let totalBruto = 0;
+  let totalLiquidoItens = 0;
+  const itens = materiais.map((i, index) => {
     const linha = 'Item ' + (index + 1) + ': ';
     const ncm = digits(i.ncm);
     const cfop = digits(i.cfop || e.cfopDentroEstado);
@@ -85,21 +101,39 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
     const quantidade = Number(i.quantidade);
     const unitario = Number(i.valorUnitario);
     const bruto = cents(i.valorBruto);
-    exigir(quantidade > 0 && unitario > 0 && bruto > 0 && bruto === cents(quantidade * unitario) &&
-      [i.valorDesconto,i.icmsValor,i.pisValor,i.cofinsValor].every(v=>cents(v)===0),
+    const desconto = cents(i.valorDesconto);
+    exigir(quantidade > 0 && unitario > 0 && Number.isSafeInteger(bruto) && bruto > 0 &&
+      bruto === cents(quantidade * unitario) && [i.icmsValor,i.pisValor,i.cofinsValor].every(v=>cents(v)===0),
       linha + 'confira quantidade, valor unitário, total e tributos.');
-    total += bruto;
+    exigir(Number.isSafeInteger(desconto) && desconto >= 0 && desconto <= bruto,
+      linha + 'o desconto precisa estar entre zero e o valor bruto do item.');
+    totalBruto += bruto;
+    totalLiquidoItens += bruto - desconto;
     const descricao = index === 0 ? 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL' : i.descricao;
     const prod = tags({cProd:i.codigo,cEAN:'SEM GTIN',xProd:descricao,NCM:ncm}) +
       (i.cest ? tag('CEST',digits(i.cest)) : '') +
       tags({CFOP:cfop,uCom:i.unidade,qCom:quantidade.toFixed(4),vUnCom:unitario.toFixed(6),
         vProd:money(i.valorBruto),cEANTrib:'SEM GTIN',uTrib:i.unidade,qTrib:quantidade.toFixed(4),
-        vUnTrib:unitario.toFixed(6),indTot:1});
-    return '<det nItem="' + (index+1) + '"><prod>' + prod + '</prod><imposto><ICMS><ICMSSN102>' +
+        vUnTrib:unitario.toFixed(6)});
+    const imposto = '<imposto><ICMS><ICMSSN102>' +
       tags({orig:origem,CSOSN:csosn}) + '</ICMSSN102></ICMS><PIS><PISNT>' + tag('CST',pis) +
-      '</PISNT></PIS><COFINS><COFINSNT>' + tag('CST',cofins) + '</COFINSNT></COFINS></imposto></det>';
+      '</PISNT></PIS><COFINS><COFINSNT>' + tag('CST',cofins) + '</COFINSNT></COFINS></imposto>';
+    return {bruto, desconto, prod, imposto};
+  });
+  const descontoGeral = cents(n.valorDesconto);
+  exigir(Number.isSafeInteger(totalBruto) && Number.isSafeInteger(descontoGeral) &&
+    descontoGeral >= 0 && descontoGeral <= totalLiquidoItens,
+    'O desconto geral precisa estar entre zero e a soma dos itens após os descontos individuais.');
+  const total = totalLiquidoItens - descontoGeral;
+  exigir(total === cents(n.valorTotal) && totalLiquidoItens === cents(n.valorProdutos),
+    'O total dos itens e dos descontos diverge do total da nota.');
+  const rateio = ratearDesconto(descontoGeral, itens.map(item => item.bruto - item.desconto), totalLiquidoItens);
+  const itensXml = itens.map(({prod, imposto, desconto}, index) => {
+    const descontoItem = desconto + rateio[index];
+    const descontoXml = descontoItem ? tag('vDesc',money(descontoItem/100)) : '';
+    return '<det nItem="' + (index+1) + '"><prod>' + prod + descontoXml + tag('indTot',1) +
+      '</prod>' + imposto + '</det>';
   }).join('');
-  exigir(total === cents(n.valorTotal) && total === cents(n.valorProdutos), 'O total dos itens diverge do total da nota.');
   const z = '0.00';
   const xml = '<NFe xmlns="' + NS + '"><infNFe versao="4.00" Id="NFe' + chave + '"><ide>' +
     tags({cUF:35,cNF:cnf,natOp:n.naturezaOperacao,mod:55,serie:Number(serie),nNF:numero,dhEmi:data,
@@ -109,9 +143,9 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
     '</enderEmit>' + tags({IE:digits(e.inscricaoEstadual),CRT:1}) + '</emit><dest>' +
     (cnpj ? tag('CNPJ',cnpj) : tag('CPF',cpf)) + tag('xNome',NOME_TESTE) + '<enderDest>' +
     destEnd + '</enderDest>' + tag('indIEDest',n.indicadorIeDestinatario) +
-    (n.indicadorIeDestinatario === 1 ? tag('IE',ie) : '') + '</dest>' + itens + '<total><ICMSTot>' +
-    tags({vBC:z,vICMS:z,vICMSDeson:z,vFCP:z,vBCST:z,vST:z,vFCPST:z,vFCPSTRet:z,vProd:money(total/100),
-      vFrete:z,vSeg:z,vDesc:z,vII:z,vIPI:z,vIPIDevol:z,vPIS:z,vCOFINS:z,vOutro:z,vNF:money(total/100)}) +
+    (n.indicadorIeDestinatario === 1 ? tag('IE',ie) : '') + '</dest>' + itensXml + '<total><ICMSTot>' +
+    tags({vBC:z,vICMS:z,vICMSDeson:z,vFCP:z,vBCST:z,vST:z,vFCPST:z,vFCPSTRet:z,vProd:money(totalBruto/100),
+      vFrete:z,vSeg:z,vDesc:money((totalBruto-total)/100),vII:z,vIPI:z,vIPIDevol:z,vPIS:z,vCOFINS:z,vOutro:z,vNF:money(total/100)}) +
     '</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag><tPag>90</tPag>' +
     '<vPag>0.00</vPag></detPag></pag></infNFe></NFe>';
   return {xml,chave,numero:String(numero),serie:String(Number(serie))};
