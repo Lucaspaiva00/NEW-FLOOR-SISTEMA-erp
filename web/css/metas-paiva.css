@@ -1,0 +1,50 @@
+.meta-paiva {
+  color: #172336;
+  background: #fff;
+  border: 1px solid #e0e7ef;
+  border-radius: 16px;
+  margin-bottom: 20px;
+  padding: clamp(16px, 2.5vw, 28px);
+}
+.meta-paiva[hidden] { display: none; }
+.meta-paiva header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.meta-paiva h2 { font-size: 1.35rem; margin: 0; }
+.meta-paiva h3 { font-size: 1.05rem; margin: 22px 0 6px; }
+.meta-paiva-grid, .meta-paiva-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,175px),1fr));
+  gap: 12px;
+}
+.meta-paiva-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #f4f7fa;
+  border: 1px solid #e8edf2;
+  border-radius: 12px;
+  padding: 14px;
+}
+.meta-paiva-card span, .meta-paiva label { font-weight: 600; font-size: .86rem; }
+.meta-paiva-card strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.meta-paiva-card small, .meta-paiva label small, .meta-paiva-nota { color: #536377; }
+.meta-paiva label small { display: block; font-weight: normal; }
+.meta-paiva em { font-style: normal; }
+.meta-projecoes { margin-top: 12px; }
+.meta-positivo { color: #126246; }
+.meta-negativo { color: #a62923; }
+.meta-paiva-nota { font-size: .875rem; margin: 12px 0; }
+.meta-progresso { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.meta-progresso progress { flex: 1; accent-color: #24496b; }
+.meta-paiva details { padding: 9px 0; border-bottom: 1px solid #e7edf3; }
+.meta-paiva summary { font-weight: 600; cursor: pointer; }
+.meta-paiva details ul { margin: 8px 0 4px; }
+.meta-paiva-form { margin: 13px 0 6px; align-items: start; }
+.meta-paiva-form > div { grid-column: 1 / -1; }
+.meta-paiva-status:empty { display: none; }

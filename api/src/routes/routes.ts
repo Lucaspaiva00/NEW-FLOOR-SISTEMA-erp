@@ -36,6 +36,7 @@ import * as padroesSba from "../controller/ctpadroesFiscaisSba";
 import * as nfseNacionalSba from "../controller/ctnfseNacionalSba";
 import * as notasRecebidas from "../controller/ctnotasRecebidas";
 import * as financeiro from "../controller/ctfinanceiro";
+import * as metasPaiva from "../controller/ctmetasPaiva";
 import * as conciliacaoPaiva from "../controller/ctconciliacaoPaiva";
 import * as empresa from "../controller/ctempresa";
 import * as colunaKanban from "../controller/ctcolunakanban";
@@ -173,6 +174,8 @@ routes.post('/propostas/jose/pdf/previa',auth,requireRole(['ADMIN','SUPER_ADMIN'
 routes.post('/propostas/jose/pdf/importar',auth,requireRole(['ADMIN','SUPER_ADMIN']),propostaPdfJose.somenteJose,propostaPdfJose.importar);
 routes.patch('/propostas/jose/pdf/:id',auth,requireRole(['ADMIN','SUPER_ADMIN']),propostaPdfJose.somenteJose,propostaPdfJose.editar);
 
+routes.get("/propostas/metas-paiva/:mes", auth, requireRole(["ADMIN", "SUPER_ADMIN", "FINANCEIRO"]), metasPaiva.consultar);
+routes.put("/propostas/metas-paiva/:mes", auth, requireRole(["ADMIN", "SUPER_ADMIN", "FINANCEIRO"]), metasPaiva.salvar);
 routes.route("/propostas/kanban").get(auth, proposta.readKanban);
 routes.route("/propostas").get(auth, proposta.read).post(auth, proposta.create);
 
