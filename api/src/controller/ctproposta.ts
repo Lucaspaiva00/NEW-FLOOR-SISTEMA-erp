@@ -1,4 +1,3 @@
-import { etapasGanhas } from "./ctmetasPaiva";
 import { baseAutorizacaoQap, LIMITE_VENDEDOR_QAP, SolicitacaoDescontoQap, validarDescontoQap } from "../services/descontoQap.service";
 import { cotacaoEscolhidaQap, normalizarCotacoesQap, normalizarTransportadorQap } from "../services/dadosComerciaisQap.service";
 import {contatosCliente,destinatariosCliente} from "../services/clienteContatos.service";
@@ -364,8 +363,7 @@ export const create = async (req: Request, res: Response): Promise<void> => {
         dataValidade: qap ? new Date(Date.now() + 3 * 86400000) : body.dataValidade ? new Date(body.dataValidade) : null,
 
         dataAprovacao: !qap && body.dataAprovacao ? new Date(body.dataAprovacao)
-          : (qap && propostaGeraRecebivel(body.status, true)) || (req.empresaId === 3 && etapasGanhas.includes(body.status))
-            ? new Date() : null,
+          : qap && propostaGeraRecebivel(body.status, true) ? new Date() : null,
 
         dataRecusa: !qap && body.dataRecusa ? new Date(body.dataRecusa) : null,
 
@@ -691,9 +689,7 @@ export const update = async (req: Request, res: Response): Promise<void> => {
 
         dataAprovacao: qap ? (mudouEtapaQap && body.status === "APROVADA" ? new Date() : propostaAtual.dataAprovacao) : body.dataAprovacao
           ? new Date(body.dataAprovacao)
-          : req.empresaId === 3 && !etapasGanhas.includes(propostaAtual.status) && etapasGanhas.includes(body.status)
-            ? new Date()
-            : propostaAtual.dataAprovacao,
+          : propostaAtual.dataAprovacao,
 
         dataRecusa: qap ? (mudouEtapaQap && body.status === "RECUSADA" ? new Date() : propostaAtual.dataRecusa) : body.dataRecusa
           ? new Date(body.dataRecusa)
