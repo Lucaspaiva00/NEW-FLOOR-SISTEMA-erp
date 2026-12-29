@@ -1154,6 +1154,8 @@
     if (conferencia.nfeNewFloorProducao) {
       const serie = n.serie || empresa.serieNfe;
       const conf = await Swal.fire({
+        target: document.querySelector("#modalDetalheFiscal.show") || document.body,
+        focusConfirm: false,
         icon: "warning", title: "Emitir NF-e em produção?",
         html: `<p><strong>${esc(n.destinatarioNome)}</strong> · ${esc(dinheiro(n.valorTotal))}</p><p>Série ${esc(serie)} · Boleto bancário</p>`,
         input: "text", inputLabel: "Próximo número fiscal disponível na série", inputValue: n.numero || "",
