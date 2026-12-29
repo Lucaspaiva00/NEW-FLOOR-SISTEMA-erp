@@ -1081,6 +1081,7 @@
       ${editavel ? `<button type="button" class="btn btn-outline-primary" data-editar-nota="${n.notafiscalid}">Editar</button>` : ""}
       ${externaSba ? `<button type="button" class="btn btn-outline-success" data-externa-download="${n.notafiscalid}" data-tipo="xml">Baixar XML original</button>${n.payloadExtra.temPdf ? `<button type="button" class="btn btn-outline-success" data-externa-download="${n.notafiscalid}" data-tipo="pdf">Baixar DANFE PDF</button>` : ''}<a class="btn btn-outline-secondary" href="https://emissor.sieg.com/" target="_blank" rel="noopener">Abrir SIEG Emissor</a>` : ''}
       ${n.portalNacional && ["AUTORIZADA", "CANCELADA"].includes(n.status) ? ["xml", "pdf"].map(tipo => `<button type="button" class="btn btn-outline-success" data-nacional-download="${n.notafiscalid}" data-tipo="${tipo}">Baixar ${tipo === "pdf" ? "DANFSe PDF" : "XML"}</button>`).join("") : ""}
+      ${n.nfeNewFloorXml ? `<button type="button" class="btn btn-outline-success" data-nacional-download="${n.notafiscalid}" data-tipo="xml">Baixar XML autorizado</button>` : ""}
       ${n.caminhoXml ? `<a class="btn btn-outline-success" target="_blank" rel="noopener" href="${esc(n.caminhoXml)}">XML</a>` : ""}
       ${pdfImpressao && ["AUTORIZADA", "CANCELADA"].includes(n.status) ? `<a class="btn btn-outline-primary" target="_blank" rel="noopener" href="${esc(pdfImpressao)}">Imprimir nota</a>` : ""}
       ${pdfDownload ? `<a class="btn btn-outline-success" target="_blank" rel="noopener" download href="${esc(pdfDownload)}">Baixar PDF</a>` : ""}
@@ -1089,7 +1090,7 @@
       ${consultavel ? `<button type="button" class="btn btn-outline-dark" data-consultar-nota="${n.notafiscalid}">Consultar</button>` : ""}
       ${n.status === "AUTORIZADA" && n.tipo === "NFE" && !externaSba ? `<button type="button" class="btn btn-outline-primary" data-carta-correcao="${n.notafiscalid}">Carta de correção</button>` : ""}
       ${n.status === "AUTORIZADA" && !externaSba ? `<button type="button" class="btn btn-danger" data-cancelar-nota="${n.notafiscalid}">Cancelar nota</button>` : ""}
-      ${editavel ? `<button type="button" class="btn-new" data-emitir-nota="${n.notafiscalid}">Emitir agora</button>` : ""}`;
+      ${editavel ? `<button type="button" class="btn-new" data-emitir-nota="${n.notafiscalid}">${n.nfeNewFloorProducao ? "Emitir NF-e em produção" : "Emitir agora"}</button>` : ""}`;
     if(window.__newFloorFiscal)window.dispatchEvent(new CustomEvent("newfloor-nota-detalhe",{detail:n}));
     // Evento neutro: habilita ações isoladas por tenant em scripts opcionais.
     window.dispatchEvent(new CustomEvent("sba-nota-detalhe",{detail:{id:n.notafiscalid,tipo:n.tipo,status:n.status,ambiente:n.ambienteEmissao||n.empresaFiscal?.ambiente,testeProducaoSba:n.payloadExtra?.sbaTesteProducao===true,versao:n.updatedAt,valorTotal:Number(n.valorTotal),tomador:n.destinatarioNome,documento:n.destinatarioCnpj||n.destinatarioCpf,propostaId:n.propostaId,chave:n.chave,numero:n.numero,cancelamentoPendente:(n.eventos||[]).some(e=>e.tipo==='SBA_CANCELAMENTO'&&e.status==='PENDENTE'),diretaProducaoSba:n.payloadEnviado?.provedor==='SEFIN_NACIONAL_DIRETO_PRODUCAO',diretaSba:n.payloadEnviado?.provedor==="SEFIN_NACIONAL_DIRETO_HOMOLOGACAO"}}));
@@ -1150,6 +1151,22 @@
     const producao = empresa?.ambiente === "PRODUCAO" && !conferencia.nfeHomologacao;
     const ambiente = producao ? "PRODUÇÃO" : "HOMOLOGAÇÃO";
     if(!conferencia.podeEmitir){await Swal.fire({icon:'warning',title:'Dados fiscais pendentes',html:'<ul class="text-start">'+conferencia.erros.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>',confirmButtonText:'Voltar e corrigir'});return;}
+    if (conferencia.nfeNewFloorProducao) {
+      const serie = n.serie || empresa.serieNfe;
+      const conf = await Swal.fire({
+        icon: "warning", title: "Emitir NF-e em produção?",
+        html: `<p><strong>${esc(n.destinatarioNome)}</strong> · ${esc(dinheiro(n.valorTotal))}</p><p>Série ${esc(serie)} · Boleto bancário</p>`,
+        input: "text", inputLabel: "Próximo número fiscal disponível na série", inputValue: n.numero || "",
+        inputAttributes: { inputmode: "numeric", maxlength: 9 },
+        inputValidator: valor => /^[1-9]\d{0,8}$/.test(valor.trim()) ? undefined : "Informe o número fiscal confirmado.",
+        showCancelButton: true, confirmButtonText: "Transmitir à SEFAZ-SP", cancelButtonText: "Cancelar",
+      });
+      if (conf.isConfirmed) await executarAcaoNota(id, "emitir", "Transmitindo NF-e à SEFAZ-SP...", null, {
+        confirmacao: "EMITIR_NFE_MATERIAIS_PRODUCAO", versaoConfirmada: n.updatedAt,
+        numeroFiscal: conf.value.trim(), pagamento: "15", valorConfirmado: n.valorTotal,
+      });
+      return;
+    }
     const conf = await Swal.fire({
       icon: producao ? "warning" : "question",
       title: `Emitir em ${ambiente}?`,
@@ -1383,7 +1400,8 @@
           });
           if (!response.ok) throw new Error((await response.json()).error || "Documento indisponível.");
           const url = URL.createObjectURL(await response.blob());
-          const link = Object.assign(document.createElement("a"), { href: url, download: `nfse-${notaAtual?.numero || id}.${tipo}` });
+          const modelo = notaAtual?.tipo === "NFE" ? "nfe" : "nfse";
+          const link = Object.assign(document.createElement("a"), { href: url, download: `${modelo}-${notaAtual?.numero || id}.${tipo}` });
           link.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) { mostrarErro(error); }

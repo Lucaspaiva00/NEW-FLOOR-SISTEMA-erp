@@ -1,6 +1,6 @@
 import {randomInt} from 'node:crypto';
 import {request} from 'node:https';
-import {DOMParser} from '@xmldom/xmldom';
+import {DOMParser, XMLSerializer} from '@xmldom/xmldom';
 import forge from 'node-forge';
 import {SignedXml} from 'xml-crypto';
 import {comA1ConsultaNacional} from './sefinTransmissaoSba.service';
@@ -9,6 +9,7 @@ import {CA_SEFAZ_SP} from './statusNfeSba.service';
 const NS = 'http://www.portalfiscal.inf.br/nfe';
 const WSDL = NS + '/wsdl/NFeAutorizacao4';
 const URL_HOMOLOGACAO = 'https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx';
+const URL_PRODUCAO = 'https://nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx';
 const NOME_TESTE = 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
 export const nfeNewFloor = (nota: any) => nota?.empresaId === 1 && nota.tipo === 'NFE' &&
   String(nota.empresaFiscal?.cnpj).replace(/\D/g, '') === '46429017000160';
@@ -40,32 +41,50 @@ function ratearDesconto(desconto: number, saldos: number[], total: number) {
   return rateio;
 }
 
-function endereco(d: {logradouro:any,numero:any,bairro:any,municipio:any,cidade:any,uf:any,cep:any}, campo: string) {
+function endereco(d: {logradouro:any,numero:any,complemento?:any,bairro:any,municipio:any,cidade:any,uf:any,cep:any}, campo: string) {
   exigir(d.logradouro && d.numero && d.bairro && d.cidade && d.uf === 'SP' &&
     /^35\d{5}$/.test(digits(d.municipio)) && /^\d{8}$/.test(digits(d.cep)),
     'Complete endereço, CEP e município IBGE paulista do ' + campo + '.');
-  return tags({xLgr:d.logradouro,nro:d.numero,xBairro:d.bairro,cMun:digits(d.municipio),
+  return tags({xLgr:d.logradouro,nro:d.numero}) + (d.complemento ? tag('xCpl',d.complemento) : '') +
+    tags({xBairro:d.bairro,cMun:digits(d.municipio),
     xMun:d.cidade,UF:d.uf,CEP:digits(d.cep),cPais:1058,xPais:'BRASIL'});
 }
 
-export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt(10000000, 99999999)) {
+type ProducaoNfe = {numero: number; pagamento: '15'};
+
+function contribuicao(tributo: 'PIS' | 'COFINS', cst: string, base: unknown, aliquota: unknown,
+    valor: unknown, linha: string) {
+  if (/^(07|08|09)$/.test(cst)) {
+    exigir([base, aliquota, valor].every(v => Number(v ?? 0) === 0),
+      linha + 'os valores de ' + tributo + ' precisam estar zerados para o CST ' + cst + '.');
+    return '<' + tributo + '><' + tributo + 'NT>' + tag('CST', cst) + '</' + tributo + 'NT></' + tributo + '>';
+  }
+  exigir(cst === '49' && [base, aliquota, valor].every(v => v != null && v !== '' && Number(v) === 0),
+    linha + 'confirme o CST de ' + tributo + '. Para CST 49, informe base, alíquota e valor zero quando confirmados pela contabilidade.');
+  return '<' + tributo + '><' + tributo + 'Outr>' + tags({CST:cst,vBC:'0.00',
+    ['p' + tributo]:'0.00',['v' + tributo]:'0.00'}) + '</' + tributo + 'Outr></' + tributo + '>';
+}
+
+export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt(10000000, 99999999), producao?: ProducaoNfe) {
   const e = n.empresaFiscal;
   exigir(nfeNewFloor(n) && e.estado === 'SP' && e.ativo, 'Selecione a emissora paulista ativa da New Floor.');
+  exigir(!producao || (e.ambiente === 'PRODUCAO' && producao.pagamento === '15'),
+    'A emissão em produção requer emissora em Produção e pagamento por boleto bancário.');
   exigir(Number(e.regimeTributario) === 1 && /^\d{12}$/.test(digits(e.inscricaoEstadual)),
     'Confira o CRT do Simples Nacional e a inscrição estadual da New Floor.');
   exigir(n.finalidadeEmissao === 1 && n.consumidorFinal === 1 && n.modalidadeFrete === 9 &&
     [1,9].includes(n.indicadorIeDestinatario) && [1,2,3,4,5,9].includes(n.presencaComprador),
-    'O teste aceita venda normal a consumidor final, sem frete.');
+    'Este emissor aceita venda normal a consumidor final, sem frete.');
   exigir(n.naturezaOperacao && String(n.naturezaOperacao).length <= 60, 'Informe a natureza fiscal da operação.');
   exigir([n.valorFrete,n.valorSeguro,n.valorOutrasDespesas,n.valorRetencoes]
-    .every(v => cents(v) === 0), 'A homologação aceita somente notas sem frete, seguro, outras despesas ou retenções.');
+    .every(v => cents(v) === 0), 'Este emissor aceita notas sem frete, seguro, outras despesas ou retenções.');
   const serie = String(n.serie || e.serieNfe || '');
-  const numero = n.notafiscalid;
+  const numero = producao?.numero ?? n.notafiscalid;
   exigir(/^\d{1,3}$/.test(serie) && Number(serie) <= 889, 'Configure a série da NF-e na emissora.');
-  exigir(Number.isInteger(numero) && numero > 0 && numero <= 999999999, 'Numeração de homologação inválida.');
-  const emitEnd = endereco({logradouro:e.endereco,numero:e.numero,bairro:e.bairro,
+  exigir(Number.isInteger(numero) && numero > 0 && numero <= 999999999, 'Informe o número fiscal disponível para a série.');
+  const emitEnd = endereco({logradouro:e.endereco,numero:e.numero,complemento:e.complemento,bairro:e.bairro,
     municipio:e.codigoMunicipioIbge,cidade:e.cidade,uf:e.estado,cep:e.cep}, 'emitente');
-  const destEnd = endereco({logradouro:n.destinatarioEndereco,numero:n.destinatarioNumero,
+  const destEnd = endereco({logradouro:n.destinatarioEndereco,numero:n.destinatarioNumero,complemento:n.destinatarioComplemento,
     bairro:n.destinatarioBairro,municipio:n.destinatarioCodigoMunicipio,cidade:n.destinatarioCidade,
     uf:n.destinatarioEstado,cep:n.destinatarioCep}, 'destinatário');
   const cnpj = digits(n.destinatarioCnpj);
@@ -74,6 +93,10 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   const ie = digits(n.destinatarioIe);
   exigir(n.indicadorIeDestinatario !== 1 || (cnpj && /^\d{12}$/.test(ie)),
     'Informe a inscrição estadual paulista do destinatário contribuinte.');
+  exigir(!producao || n.indicadorIeDestinatario === 1 || !ie,
+    'Confirme o indicador de ICMS do destinatário. Há uma inscrição estadual registrada para um não contribuinte.');
+  exigir(!producao || String(n.destinatarioNome || '').trim().length >= 2,
+    'Informe a razão social ou o nome do destinatário.');
   const data = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Sao_Paulo',year:'numeric',
     month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
     .format(agora).replace(' ', 'T') + '-03:00';
@@ -96,8 +119,7 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
     const origem = String(i.icmsOrigem ?? e.icmsOrigemPadrao ?? '');
     exigir(i.codigo && i.descricao && i.unidade && /^\d{8}$/.test(ncm) && /^5\d{3}$/.test(cfop),
       linha + 'confira código, descrição, unidade, NCM e CFOP.');
-    exigir(csosn === '102' && /^[0-8]$/.test(origem) && /^(07|08|09)$/.test(pis) &&
-      /^(07|08|09)$/.test(cofins), linha + 'o cenário implementado exige CSOSN 102 e CST de PIS/COFINS 07, 08 ou 09 já cadastrados.');
+    exigir(csosn === '102' && /^[0-8]$/.test(origem), linha + 'informe o CSOSN 102 e a origem ICMS separadamente.');
     const quantidade = Number(i.quantidade);
     const unitario = Number(i.valorUnitario);
     const bruto = cents(i.valorBruto);
@@ -109,15 +131,15 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
       linha + 'o desconto precisa estar entre zero e o valor bruto do item.');
     totalBruto += bruto;
     totalLiquidoItens += bruto - desconto;
-    const descricao = index === 0 ? 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL' : i.descricao;
+    const descricao = !producao && index === 0 ? 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL' : i.descricao;
     const prod = tags({cProd:i.codigo,cEAN:'SEM GTIN',xProd:descricao,NCM:ncm}) +
       (i.cest ? tag('CEST',digits(i.cest)) : '') +
       tags({CFOP:cfop,uCom:i.unidade,qCom:quantidade.toFixed(4),vUnCom:unitario.toFixed(6),
         vProd:money(i.valorBruto),cEANTrib:'SEM GTIN',uTrib:i.unidade,qTrib:quantidade.toFixed(4),
         vUnTrib:unitario.toFixed(6)});
-    const imposto = '<imposto><ICMS><ICMSSN102>' +
-      tags({orig:origem,CSOSN:csosn}) + '</ICMSSN102></ICMS><PIS><PISNT>' + tag('CST',pis) +
-      '</PISNT></PIS><COFINS><COFINSNT>' + tag('CST',cofins) + '</COFINSNT></COFINS></imposto>';
+    const imposto = '<imposto><ICMS><ICMSSN102>' + tags({orig:origem,CSOSN:csosn}) + '</ICMSSN102></ICMS>' +
+      contribuicao('PIS',pis,i.pisBaseCalculo,i.pisAliquota,i.pisValor,linha) +
+      contribuicao('COFINS',cofins,i.cofinsBaseCalculo,i.cofinsAliquota,i.cofinsValor,linha) + '</imposto>';
     return {bruto, desconto, prod, imposto};
   });
   const descontoGeral = cents(n.valorDesconto);
@@ -137,17 +159,19 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   const z = '0.00';
   const xml = '<NFe xmlns="' + NS + '"><infNFe versao="4.00" Id="NFe' + chave + '"><ide>' +
     tags({cUF:35,cNF:cnf,natOp:n.naturezaOperacao,mod:55,serie:Number(serie),nNF:numero,dhEmi:data,
-      tpNF:1,idDest:1,cMunFG:digits(e.codigoMunicipioIbge),tpImp:1,tpEmis:1,cDV:digito,tpAmb:2,
+      tpNF:1,idDest:1,cMunFG:digits(e.codigoMunicipioIbge),tpImp:1,tpEmis:1,cDV:digito,tpAmb:producao ? 1 : 2,
       finNFe:1,indFinal:1,indPres:n.presencaComprador,indIntermed:0,procEmi:0,verProc:'PaivaTech ERP'}) +
     '</ide><emit>' + tags({CNPJ:digits(e.cnpj),xNome:e.razaoSocial}) + '<enderEmit>' + emitEnd +
     '</enderEmit>' + tags({IE:digits(e.inscricaoEstadual),CRT:1}) + '</emit><dest>' +
-    (cnpj ? tag('CNPJ',cnpj) : tag('CPF',cpf)) + tag('xNome',NOME_TESTE) + '<enderDest>' +
+    (cnpj ? tag('CNPJ',cnpj) : tag('CPF',cpf)) + tag('xNome',producao ? n.destinatarioNome : NOME_TESTE) + '<enderDest>' +
     destEnd + '</enderDest>' + tag('indIEDest',n.indicadorIeDestinatario) +
     (n.indicadorIeDestinatario === 1 ? tag('IE',ie) : '') + '</dest>' + itensXml + '<total><ICMSTot>' +
     tags({vBC:z,vICMS:z,vICMSDeson:z,vFCP:z,vBCST:z,vST:z,vFCPST:z,vFCPSTRet:z,vProd:money(totalBruto/100),
       vFrete:z,vSeg:z,vDesc:money((totalBruto-total)/100),vII:z,vIPI:z,vIPIDevol:z,vPIS:z,vCOFINS:z,vOutro:z,vNF:money(total/100)}) +
-    '</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag><tPag>90</tPag>' +
-    '<vPag>0.00</vPag></detPag></pag></infNFe></NFe>';
+    '</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag>' +
+    tags({tPag:producao?.pagamento ?? '90',vPag:producao ? money(total/100) : '0.00'}) + '</detPag></pag>' +
+    (producao && n.informacoesAdicionais ? '<infAdic>' + tag('infCpl',n.informacoesAdicionais) + '</infAdic>' : '') +
+    '</infNFe></NFe>';
   return {xml,chave,numero:String(numero),serie:String(Number(serie))};
 }
 
@@ -173,12 +197,33 @@ export async function comNfeNewFloorAssinada<T>(nota:any, dados:ReturnType<typeo
   });
 }
 
-export function transmitirNfeNewFloor(xml:string, chave:string, pfx:Buffer, senha:string) {
+export function interpretarAutorizacaoNfeNewFloor(xmlRetorno: string, xml: string, chave: string, ambiente: '1' | '2') {
+  if (/<!DOCTYPE/i.test(xmlRetorno)) throw Error('Resposta XML inválida da SEFAZ.');
+  const retorno = new DOMParser().parseFromString(xmlRetorno,'application/xml').getElementsByTagNameNS(NS,'retEnviNFe')[0];
+  const ler = (no:typeof retorno | undefined,nome:string) =>
+    Array.from(no?.childNodes ?? []).find(n=>(n as typeof retorno).localName===nome)?.textContent?.trim() || '';
+  const prot = retorno?.getElementsByTagNameNS(NS,'protNFe')[0];
+  const inf = prot?.getElementsByTagNameNS(NS,'infProt')[0];
+  const lote = ler(retorno,'cStat');
+  const codigo = ler(inf,'cStat') || lote;
+  const protocolo = ler(inf,'nProt');
+  if (ler(retorno,'tpAmb') !== ambiente || !/^\d{3}$/.test(codigo) ||
+      (inf && (ler(inf,'chNFe') !== chave || ler(inf,'tpAmb') !== ambiente)))
+    throw Error('Resposta de autorização não confere com o envio.');
+  const autorizada = lote === '104' && ['100','150'].includes(codigo) && /^\d{15,17}$/.test(protocolo);
+  const rejeitada = /^[2-9]\d{2}$/.test(codigo) && !['204','539'].includes(codigo);
+  const xmlProcessado = autorizada && prot ? '<nfeProc xmlns="' + NS + '" versao="4.00">' + xml +
+    new XMLSerializer().serializeToString(prot) + '</nfeProc>' : undefined;
+  return {codigo,protocolo,autorizada,rejeitada,xmlRetorno,mensagem:ler(inf,'xMotivo') || ler(retorno,'xMotivo'),
+    ...(xmlProcessado ? {xmlProcessado} : {})};
+}
+
+export function transmitirNfeNewFloor(xml:string, chave:string, pfx:Buffer, senha:string, ambiente: '1' | '2' = '2') {
   const body = '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>' +
     '<nfeDadosMsg xmlns="' + WSDL + '"><enviNFe xmlns="' + NS + '" versao="4.00">' +
     tag('idLote',chave.slice(-15)) + '<indSinc>1</indSinc>' + xml + '</enviNFe></nfeDadosMsg></soap:Body></soap:Envelope>';
-  return new Promise<{codigo:string,mensagem:string,protocolo:string,xmlRetorno:string,autorizada:boolean,rejeitada:boolean}>((resolve,reject)=>{
-    const req = request(URL_HOMOLOGACAO,{method:'POST',pfx,passphrase:senha,ca:CA_SEFAZ_SP,
+  return new Promise<ReturnType<typeof interpretarAutorizacaoNfeNewFloor>>((resolve,reject)=>{
+    const req = request(ambiente === '1' ? URL_PRODUCAO : URL_HOMOLOGACAO,{method:'POST',pfx,passphrase:senha,ca:CA_SEFAZ_SP,
       rejectUnauthorized:true,minVersion:'TLSv1.2',headers:{
         'Content-Type':'application/soap+xml; charset=utf-8; action="' + WSDL + '/nfeAutorizacao"',
         'Content-Length':Buffer.byteLength(body),
@@ -194,19 +239,8 @@ export function transmitirNfeNewFloor(xml:string, chave:string, pfx:Buffer, senh
       res.on('end',()=>{
         try {
           const xmlRetorno = Buffer.concat(partes).toString('utf8');
-          if (res.statusCode !== 200 || /<!DOCTYPE/i.test(xmlRetorno)) throw Error('Resposta HTTP inválida da SEFAZ.');
-          const retorno = new DOMParser().parseFromString(xmlRetorno,'application/xml').getElementsByTagNameNS(NS,'retEnviNFe')[0];
-          const ler = (no:typeof retorno | undefined,nome:string) =>
-            Array.from(no?.childNodes ?? []).find(n=>(n as typeof retorno).localName===nome)?.textContent?.trim() || '';
-          const inf = retorno?.getElementsByTagNameNS(NS,'infProt')[0];
-          const lote = ler(retorno,'cStat');
-          const codigo = ler(inf,'cStat') || lote;
-          const protocolo = ler(inf,'nProt');
-          if (ler(retorno,'tpAmb') !== '2' || !/^\d{3}$/.test(codigo) || (inf && ler(inf,'chNFe') !== chave))
-            throw Error('Resposta de autorização não confere com o envio.');
-          const autorizada = ['100','150'].includes(codigo) && /^\d{15,17}$/.test(protocolo);
-          const rejeitada = /^[2-9]\d{2}$/.test(codigo) && !['204','539'].includes(codigo);
-          resolve({codigo,protocolo,autorizada,rejeitada,xmlRetorno,mensagem:ler(inf,'xMotivo') || ler(retorno,'xMotivo')});
+          if (res.statusCode !== 200) throw Error(`A SEFAZ respondeu com HTTP ${res.statusCode}.`);
+          resolve(interpretarAutorizacaoNfeNewFloor(xmlRetorno,xml,chave,ambiente));
         } catch(error) {reject(error);}
       });
     });
