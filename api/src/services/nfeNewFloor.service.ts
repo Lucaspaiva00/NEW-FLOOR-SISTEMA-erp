@@ -91,8 +91,10 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   const cpf = digits(n.destinatarioCpf);
   exigir(/^\d{14}$/.test(cnpj) || /^\d{11}$/.test(cpf), 'Informe CNPJ ou CPF do destinatário.');
   const ie = digits(n.destinatarioIe);
+  const informarIe = n.indicadorIeDestinatario === 1 || !!(producao && ie);
   exigir(n.indicadorIeDestinatario !== 1 || (cnpj && /^\d{12}$/.test(ie)),
     'Informe a inscrição estadual paulista do destinatário contribuinte.');
+  exigir(!informarIe || /^\d{12}$/.test(ie), 'Confira a inscrição estadual paulista do destinatário.');
   exigir(!producao || String(n.destinatarioNome || '').trim().length >= 2,
     'Informe a razão social ou o nome do destinatário.');
   const data = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Sao_Paulo',year:'numeric',
@@ -163,7 +165,7 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
     '</enderEmit>' + tags({IE:digits(e.inscricaoEstadual),CRT:1}) + '</emit><dest>' +
     (cnpj ? tag('CNPJ',cnpj) : tag('CPF',cpf)) + tag('xNome',producao ? n.destinatarioNome : NOME_TESTE) + '<enderDest>' +
     destEnd + '</enderDest>' + tag('indIEDest',n.indicadorIeDestinatario) +
-    (n.indicadorIeDestinatario === 1 ? tag('IE',ie) : '') + '</dest>' + itensXml + '<total><ICMSTot>' +
+    (informarIe ? tag('IE',ie) : '') + '</dest>' + itensXml + '<total><ICMSTot>' +
     tags({vBC:z,vICMS:z,vICMSDeson:z,vFCP:z,vBCST:z,vST:z,vFCPST:z,vFCPSTRet:z,vProd:money(totalBruto/100),
       vFrete:z,vSeg:z,vDesc:money((totalBruto-total)/100),vII:z,vIPI:z,vIPIDevol:z,vPIS:z,vCOFINS:z,vOutro:z,vNF:money(total/100)}) +
     '</ICMSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag>' +

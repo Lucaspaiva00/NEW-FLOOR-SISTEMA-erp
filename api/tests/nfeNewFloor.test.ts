@@ -87,7 +87,8 @@ test('exige zeros explícitos no CST 49 e monta o XML com o indicador de IE info
   const nota = rascunhoProducao();
   const montar = (n: typeof nota) => montarNfeNewFloor(n, undefined, 12345678, {numero: 9, pagamento: '15'});
   const naoContribuinte = {...nota, destinatarioIe: '123456789012'};
-  assert.match(montar(naoContribuinte).xml, /<indIEDest>9<\/indIEDest><\/dest>/);
+  assert.match(montar(naoContribuinte).xml, /<indIEDest>9<\/indIEDest><IE>123456789012<\/IE><\/dest>/);
+  assert.match(montar(nota).xml, /<indIEDest>9<\/indIEDest><\/dest>/);
   assert.throws(() => montar({...nota, indicadorIeDestinatario: 1}), /inscrição estadual/);
   const semBase = {...nota, itens: nota.itens.map(item => ({...item, pisBaseCalculo: null}))};
   assert.throws(() => montarNfeNewFloor(semBase, undefined, 12345678, {numero: 9, pagamento: '15'}), /base, alíquota e valor/);
