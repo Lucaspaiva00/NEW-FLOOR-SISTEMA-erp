@@ -93,8 +93,6 @@ export function montarNfeNewFloor(n: any, agora = new Date(), codigo = randomInt
   const ie = digits(n.destinatarioIe);
   exigir(n.indicadorIeDestinatario !== 1 || (cnpj && /^\d{12}$/.test(ie)),
     'Informe a inscrição estadual paulista do destinatário contribuinte.');
-  exigir(!producao || n.indicadorIeDestinatario === 1 || !ie,
-    'Confirme o indicador de ICMS do destinatário. Há uma inscrição estadual registrada para um não contribuinte.');
   exigir(!producao || String(n.destinatarioNome || '').trim().length >= 2,
     'Informe a razão social ou o nome do destinatário.');
   const data = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Sao_Paulo',year:'numeric',

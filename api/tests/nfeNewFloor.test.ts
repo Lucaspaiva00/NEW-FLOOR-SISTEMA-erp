@@ -83,11 +83,12 @@ test('monta XML de produção com série, número confirmado, boleto, CST 49 e t
   assert.doesNotMatch(xml, /SEM VALOR FISCAL/);
 });
 
-test('exige zeros explícitos no CST 49 e coerência com o indicador de IE', () => {
+test('exige zeros explícitos no CST 49 e monta o XML com o indicador de IE informado', () => {
   const nota = rascunhoProducao();
   const montar = (n: typeof nota) => montarNfeNewFloor(n, undefined, 12345678, {numero: 9, pagamento: '15'});
-  const ieInconsistente = {...nota, destinatarioIe: '123456789012'};
-  assert.throws(() => montar(ieInconsistente), /indicador de ICMS/);
+  const naoContribuinte = {...nota, destinatarioIe: '123456789012'};
+  assert.match(montar(naoContribuinte).xml, /<indIEDest>9<\/indIEDest><\/dest>/);
+  assert.throws(() => montar({...nota, indicadorIeDestinatario: 1}), /inscrição estadual/);
   const semBase = {...nota, itens: nota.itens.map(item => ({...item, pisBaseCalculo: null}))};
   assert.throws(() => montarNfeNewFloor(semBase, undefined, 12345678, {numero: 9, pagamento: '15'}), /base, alíquota e valor/);
 });
