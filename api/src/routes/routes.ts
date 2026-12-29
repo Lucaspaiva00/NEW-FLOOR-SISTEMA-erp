@@ -319,6 +319,7 @@ routes.post("/financeiro/propostas/:id/importar", auth, financeiro.importarPropo
 routes.route("/financeiro/lancamentos")
   .get(auth, financeiro.listar)
   .post(auth, financeiro.criar);
+routes.patch("/financeiro/lancamentos/valores-em-lote", auth, requireRole(["ADMIN", "SUPER_ADMIN", "FINANCEIRO"]), financeiro.alterarValoresEmLote);
 routes.route("/financeiro/lancamentos/:id")
   .get(auth, financeiro.buscar)
   .put(auth, financeiro.atualizar)

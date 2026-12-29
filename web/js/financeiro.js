@@ -121,9 +121,118 @@
 
   function renderProximos(lista){ const abertos=lista.filter(x=>x.status==="ABERTO").slice(0,6); $("emptyProximos").classList.toggle("d-none",abertos.length>0); $("listaProximos").innerHTML=abertos.map(l=>`<div class="proximo-item"><div class="proximo-icon ${l.tipo.toLowerCase()}">${l.tipo==="ENTRADA"?"↗":"↘"}</div><div class="proximo-main"><strong>${esc(l.descricao)}</strong><span>${esc(l.clienteNome||l.categoria?.nome||"Sem categoria")}</span></div><div class="proximo-valor"><strong>${dinheiro(restante(l))}</strong><span class="${isVencido(l)?"vencimento-danger":""}">${isVencido(l)?"Vencido · ":""}${dataBr(l.dataVencimento)}</span></div></div>`).join(""); }
   function statusBadge(l){ if(l.status==="CANCELADO")return `<span class="fin-status cancelado">Cancelado</span>`; if(l.status==="PAGO")return `<span class="fin-status pago">${l.tipo==="ENTRADA"?"Recebido":"Pago"}</span>`; if(isVencido(l))return `<span class="fin-status vencido">Vencido</span>`; return `<span class="fin-status aberto">${Number(l.valorPago)>0?"Pago em parte":"Em aberto"}</span>`; }
-  function renderLancamentos(){ renderPaginacao(); const body=$("listaLancamentos"); $("emptyLancamentos").classList.toggle("d-none",lancamentos.length>0); body.innerHTML=lancamentos.slice((paginaLancamentos-1)*contasPorPagina,paginaLancamentos*contasPorPagina).map(l=>`<tr><td><div class="fin-desc"><strong>${esc(l.descricao)}</strong><span>${esc(l.documento||"")}</span></div></td><td>${esc(l.favorecido||l.clienteNome||"-")}<br><span class="origin-badge">${l.origem==="PROPOSTA"?`Proposta ${esc(l.proposta?.numero||l.documento||"")}`:l.origem==="NOTA_FISCAL"?`Nota fiscal ${esc(l.documento||"")}`:l.origem==="COMPRA"?`Compra ${esc(l.compra?.numero||l.documento||"")}`:"Manual"}</span></td><td>${esc(l.categoria?.nome||"-")}</td><td class="${isVencido(l)?"vencimento-danger":""}">${dataBr(l.dataVencimento)}</td><td class="fin-value ${l.tipo.toLowerCase()}">${l.tipo==="SAIDA"?"− ":"+ "}${dinheiro(restante(l))}<small class="d-block text-muted">Total: ${dinheiro(l.valor)} · ${l.tipo==="ENTRADA"?"Recebido":"Pago"}: ${dinheiro(l.valorPago)}</small></td><td>${statusBadge(l)}</td><td><div class="action-menu"><button data-historico="${l.lancamentofinanceiroid}">Histórico</button>${l.tipo==="ENTRADA"&&l.status!=="CANCELADO"&&(l.notaFiscalId||(l.origem==="PROPOSTA"&&l.propostaId))?`<a class="btn btn-sm btn-outline-primary d-none" ${l.notaFiscalId?`data-santander-nota="${Number(l.notaFiscalId)}"`:`data-santander-proposta="${Number(l.propostaId)}"`}></a>`:""}${l.status==="ABERTO"?`<button data-baixar="${l.lancamentofinanceiroid}">${l.tipo==="ENTRADA"?"Registrar recebimento":"Registrar pagamento"}</button><button data-editar="${l.lancamentofinanceiroid}">Editar</button><button data-cancelar="${l.lancamentofinanceiroid}">Cancelar</button>`:l.status==="PAGO"?`<button data-reabrir="${l.lancamentofinanceiroid}">Estornar pagamentos</button>`:""}${l.origem==="MANUAL"&&!l.pagamentos?.length?`<button data-excluir="${l.lancamentofinanceiroid}">Excluir</button>`:""}</div></td></tr>`).join(""); }
+
+  let modoLote = false;
+  const selecionadosLote = new Set();
+  function listaVisivel(){
+    const ano = modoLote && $("finLoteAno").value;
+    return ano ? lancamentos.filter(l => isoDate(l.dataCompetencia).startsWith(ano + "-")) : lancamentos;
+  }
+  function elegivelLote(l){
+    return l.status === "ABERTO" && l.origem === "MANUAL" && Number(l.valorPago) === 0 &&
+      Array.isArray(l.pagamentos) && l.pagamentos.length === 0;
+  }
+  function seletorLote(l){
+    if(!modoLote || !elegivelLote(l))return "";
+    return `<input class="form-check-input me-2" type="checkbox" data-fin-lote="${l.lancamentofinanceiroid}"
+      aria-label="Selecionar ${esc(l.descricao)}" ${selecionadosLote.has(l.lancamentofinanceiroid)?"checked":""}>`;
+  }
+  function atualizarSelecaoLote(){
+    if(!modoLote)return;
+    const elegiveis = listaVisivel().filter(elegivelLote);
+    for(const id of selecionadosLote) if(!elegiveis.some(l => l.lancamentofinanceiroid === id)) selecionadosLote.delete(id);
+    $("finLoteAplicar").disabled = !selecionadosLote.size;
+    $("finLoteContagem").textContent = `${selecionadosLote.size} selecionados`;
+  }
+  function instalarEdicaoEmLote(){
+    const empresa = window.__empresaAtual;
+    const barra = $("finLote");
+    if(!barra || !barra.hidden || Number(empresa?.empresaid) !== 3 || empresa?.slug !== "ceo")return;
+    barra.innerHTML = `<button type="button" class="btn btn-outline-primary btn-sm" id="finLoteAlternar" aria-expanded="false">Editar em massa</button>
+      <div id="finLoteControles" hidden class="mt-2">
+        <div class="d-flex flex-wrap gap-2 align-items-end">
+          <label>Ano de competência <input class="form-control form-control-sm" type="number" min="2000" max="2099" id="finLoteAno" placeholder="Todos"></label>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="finLoteTodos">Selecionar contas filtradas</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="finLoteLimpar">Limpar seleção</button>
+          <button type="button" class="btn btn-primary btn-sm" id="finLoteAplicar" disabled>Alterar valor</button>
+          <span id="finLoteContagem" class="small" aria-live="polite"></span>
+        </div>
+        <small class="text-muted">Contas manuais em aberto, sem histórico de pagamento.</small>
+      </div>`;
+    barra.hidden = false;
+    $("finLoteAlternar").addEventListener("click", () => {
+      modoLote = !modoLote; selecionadosLote.clear(); paginaLancamentos = 1;
+      $("finLoteControles").hidden = !modoLote;
+      $("finLoteAlternar").setAttribute("aria-expanded", String(modoLote));
+      renderLancamentos();
+    });
+    $("finLoteAno").addEventListener("input", () => {
+      selecionadosLote.clear(); paginaLancamentos = 1; renderLancamentos();
+    });
+    $("finLoteTodos").addEventListener("click", () => {
+      const lista = listaVisivel().filter(elegivelLote);
+      if(lista.length > 120 || new Set(lista.map(l=>l.tipo)).size > 1){
+        erro(new Error("Use a busca, o ano de competência ou a aba A pagar/A receber para selecionar até 120 contas do mesmo tipo."));
+        return;
+      }
+      selecionadosLote.clear();
+      for(const l of lista) selecionadosLote.add(l.lancamentofinanceiroid);
+      renderLancamentos();
+    });
+    $("finLoteLimpar").addEventListener("click", () => {
+      selecionadosLote.clear(); renderLancamentos();
+    });
+    $("listaLancamentos").addEventListener("change", e => {
+      const id = Number(e.target.dataset.finLote);
+      if(!id)return;
+      if(e.target.checked)selecionadosLote.add(id);else selecionadosLote.delete(id);
+      atualizarSelecaoLote();
+    });
+    $("finLoteAplicar").addEventListener("click", alterarValoresSelecionados);
+  }
+  async function alterarValoresSelecionados(){
+    const contas = listaVisivel().filter(l => elegivelLote(l) && selecionadosLote.has(l.lancamentofinanceiroid));
+    if(!contas.length || contas.length>120 || new Set(contas.map(l=>l.tipo)).size>1){
+      erro(new Error("Selecione até 120 contas do mesmo tipo."));
+      return;
+    }
+    const escolha = await Swal.fire({
+      title:"Novo valor por lançamento", input:"number", inputLabel:"Valor em reais",
+      inputAttributes:{ min:"0.01", step:"0.01" }, showCancelButton:true,
+      confirmButtonText:"Revisar alteração", cancelButtonText:"Voltar",
+      inputValidator: valor => Number.isSafeInteger(Math.round(Number(valor)*100)) && Number(valor)>=0.01 &&
+        Number(valor)<=999999999999.99 ? undefined : "Informe um valor válido maior que zero.",
+    });
+    if(!escolha.isConfirmed)return;
+    const valorCentavos = Math.round(Number(escolha.value)*100);
+    const novo = dinheiro(valorCentavos/100);
+    const revisao = await Swal.fire({
+      title:`Alterar ${contas.length} lançamentos?`,
+      html:`<p>Cada lançamento selecionado ficará em <strong>${novo}</strong>.</p>
+        <div class="text-start" style="max-height:240px;overflow:auto"><ul>${contas.map(l=>
+          `<li>${esc(l.descricao)} · competência ${isoDate(l.dataCompetencia).slice(0,7).split("-").reverse().join("/")} · ${dinheiro(l.valor)} → ${novo}</li>`
+        ).join("")}</ul></div>`,
+      showCancelButton:true, confirmButtonText:"Salvar valores", cancelButtonText:"Voltar",
+    });
+    if(!revisao.isConfirmed)return;
+    $("finLoteAplicar").disabled = true;
+    try{
+      const resultado = await api("/financeiro/lancamentos/valores-em-lote", {method:"PATCH",
+        body:JSON.stringify({valorCentavos,itens:contas.map(l=>({id:l.lancamentofinanceiroid,versao:l.updatedAt}))})});
+      selecionadosLote.clear();
+      await atualizarTudo();
+      sucesso(resultado.atualizados ? `${resultado.atualizados} lançamento(s) atualizado(s)` : "As contas já tinham esse valor");
+    }catch(e){
+      if(e.status===409){selecionadosLote.clear();await carregarLancamentos().catch(()=>{});}
+      erro(e);
+    }finally{atualizarSelecaoLote();}
+  }
+  window.addEventListener("configuracao-sistema", instalarEdicaoEmLote);
+  instalarEdicaoEmLote();
+
+  function renderLancamentos(){ atualizarSelecaoLote(); renderPaginacao(); const body=$("listaLancamentos"); $("emptyLancamentos").classList.toggle("d-none",listaVisivel().length>0); body.innerHTML=listaVisivel().slice((paginaLancamentos-1)*contasPorPagina,paginaLancamentos*contasPorPagina).map(l=>`<tr><td>${seletorLote(l)}<div class="fin-desc"><strong>${esc(l.descricao)}</strong><span>${esc(l.documento||"")}</span></div></td><td>${esc(l.favorecido||l.clienteNome||"-")}<br><span class="origin-badge">${l.origem==="PROPOSTA"?`Proposta ${esc(l.proposta?.numero||l.documento||"")}`:l.origem==="NOTA_FISCAL"?`Nota fiscal ${esc(l.documento||"")}`:l.origem==="COMPRA"?`Compra ${esc(l.compra?.numero||l.documento||"")}`:"Manual"}</span></td><td>${esc(l.categoria?.nome||"-")}</td><td class="${isVencido(l)?"vencimento-danger":""}">${dataBr(l.dataVencimento)}</td><td class="fin-value ${l.tipo.toLowerCase()}">${l.tipo==="SAIDA"?"− ":"+ "}${dinheiro(restante(l))}<small class="d-block text-muted">Total: ${dinheiro(l.valor)} · ${l.tipo==="ENTRADA"?"Recebido":"Pago"}: ${dinheiro(l.valorPago)}</small></td><td>${statusBadge(l)}</td><td><div class="action-menu"><button data-historico="${l.lancamentofinanceiroid}">Histórico</button>${l.tipo==="ENTRADA"&&l.status!=="CANCELADO"&&(l.notaFiscalId||(l.origem==="PROPOSTA"&&l.propostaId))?`<a class="btn btn-sm btn-outline-primary d-none" ${l.notaFiscalId?`data-santander-nota="${Number(l.notaFiscalId)}"`:`data-santander-proposta="${Number(l.propostaId)}"`}></a>`:""}${l.status==="ABERTO"?`<button data-baixar="${l.lancamentofinanceiroid}">${l.tipo==="ENTRADA"?"Registrar recebimento":"Registrar pagamento"}</button><button data-editar="${l.lancamentofinanceiroid}">Editar</button><button data-cancelar="${l.lancamentofinanceiroid}">Cancelar</button>`:l.status==="PAGO"?`<button data-reabrir="${l.lancamentofinanceiroid}">Estornar pagamentos</button>`:""}${l.origem==="MANUAL"&&!l.pagamentos?.length?`<button data-excluir="${l.lancamentofinanceiroid}">Excluir</button>`:""}</div></td></tr>`).join(""); }
   function renderPaginacao(){
-    const total=lancamentos.length, paginas=Math.max(1,Math.ceil(total/contasPorPagina));
+    const total=listaVisivel().length, paginas=Math.max(1,Math.ceil(total/contasPorPagina));
     paginaLancamentos=Math.min(paginaLancamentos,paginas);
     $("resumoPaginacao").textContent=total?`Mostrando ${(paginaLancamentos-1)*contasPorPagina+1}–${Math.min(paginaLancamentos*contasPorPagina,total)} de ${total} contas`:"0 contas";
     const button=(pagina,texto,disabled=false,atual=false)=>`<button type="button" class="btn btn-sm ${atual?"btn-dark":"btn-light border"}" data-pagina="${pagina}" ${disabled?"disabled":""} ${atual?'aria-current="page"':""}>${texto}</button>`;
@@ -135,7 +244,7 @@
   }
   $("botoesPaginacao").addEventListener("click",e=>{
     const button=e.target.closest("button[data-pagina]");if(!button||button.disabled)return;
-    const pagina=Number(button.dataset.pagina),paginas=Math.ceil(lancamentos.length/contasPorPagina);
+    const pagina=Number(button.dataset.pagina),paginas=Math.ceil(listaVisivel().length/contasPorPagina);
     if(pagina<1||pagina>paginas)return;
     paginaLancamentos=pagina;renderLancamentos();
   });

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { Request, Response } from "express";
 import prisma from "../prisma";
 import { centavos, saldoConta, validarVinculos, movimentarConta } from "../services/pagamentos.service";
@@ -497,6 +498,50 @@ async function acessoDre(req: Request) {
     where: { empresaid: 3, slug: "ceo" }, select: { empresaid: true },
   }));
 }
+
+export const alterarValoresEmLote = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!await acessoDre(req)) { res.sendStatus(404); return; }
+    const empresaId = req.empresaId as number;
+    const { itens, valorCentavos } = req.body ?? {};
+    if (!Number.isSafeInteger(valorCentavos) || valorCentavos <= 0 || valorCentavos > 99999999999999 ||
+        !Array.isArray(itens) || !itens.length || itens.length > 120 ||
+        itens.some(item => !Number.isSafeInteger(item?.id) || item.id <= 0 ||
+          typeof item.versao !== "string" || !Number.isFinite(Date.parse(item.versao))) ||
+        new Set(itens.map(item => item.id)).size !== itens.length) {
+      res.status(422).json({ error: "Selecione até 120 contas e informe um valor por lançamento maior que zero." });
+      return;
+    }
+    const ids: number[] = itens.map(item => item.id);
+    const versoes = new Map<number, number>(itens.map(item => [item.id, Date.parse(item.versao)]));
+    const qtd = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "lancamentofinanceiroid" FROM "LancamentoFinanceiro"
+        WHERE "empresaId" = ${empresaId} AND "lancamentofinanceiroid" IN (${Prisma.join(ids)})
+        ORDER BY "lancamentofinanceiroid" FOR UPDATE`;
+      const selecionados = await tx.lancamentoFinanceiro.findMany({
+        where: { empresaId, lancamentofinanceiroid: { in: ids }, origem: "MANUAL", status: "ABERTO",
+          valorPago: 0, pagamentos: { none: {} } },
+        select: { lancamentofinanceiroid: true, updatedAt: true, tipo: true },
+      });
+      if (selecionados.length !== ids.length || selecionados.some(item =>
+          item.updatedAt.getTime() !== versoes.get(item.lancamentofinanceiroid) ||
+          item.tipo !== selecionados[0].tipo)) return null;
+      const valor = new Prisma.Decimal(valorCentavos).div(100);
+      const resultado = await tx.lancamentoFinanceiro.updateMany({
+        where: { empresaId, lancamentofinanceiroid: { in: ids }, valor: { not: valor } }, data: { valor },
+      });
+      return resultado.count;
+    });
+    if (qtd === null) {
+      res.status(409).json({ error: "A seleção mudou ou contém contas incompatíveis. Atualize a lista e selecione contas manuais em aberto, sem baixas, do mesmo tipo." });
+      return;
+    }
+    res.json({ atualizados: qtd });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Não foi possível salvar a alteração em massa." });
+  }
+};
 
 export const dre = async (req: Request, res: Response): Promise<void> => {
   try {
